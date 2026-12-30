@@ -25,6 +25,8 @@ async function serve(request: Request, path: string) {
 }
 
 self.addEventListener('fetch', (event) => {
+  // A negotiated Markdown response must never come from the offline HTML cache.
+  if (event.request.headers.get('Accept')?.includes('text/markdown')) return;
   const url = new URL(event.request.url);
   // Old QR labels and shortcuts also need to work without a network.
   if (

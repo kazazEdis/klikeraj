@@ -21,6 +21,7 @@ export function metadata(path: string, html: string) {
   )
     throw Error('Missing metadata for ' + path);
   const tags = [
+    '<link rel="alternate" type="text/markdown" href="' + url + 'index.md">',
     '<link rel="alternate" hreflang="x-default" href="' + site + english + '">',
     '<meta property="og:site_name" content="Klikeraj">',
     '<meta property="og:locale" content="' + (hr ? 'hr_HR' : 'en_US') + '">',

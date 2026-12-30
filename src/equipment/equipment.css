@@ -613,3 +613,61 @@
 .equipment fieldset > small {
   line-height: 1.45;
 }
+.sheet-status {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 16px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--paper);
+  margin: 0 0 16px;
+  font-size: 14px;
+}
+.sheet-detail {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.sheet-detail strong > span:first-child {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #df8721;
+  margin-right: 8px;
+}
+.sheet-status[data-ready='true'] .sheet-detail strong > span:first-child {
+  background: #159361;
+}
+.sheet-detail small {
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.45;
+}
+.sheet-detail .danger {
+  color: var(--danger);
+}
+.sheet-status button {
+  flex: none;
+  padding: 8px 12px;
+  font-size: 14px;
+  min-height: 44px;
+  background: var(--bg);
+  border: 1px solid var(--line);
+}
+.sheet-status time {
+  font-variant-numeric: tabular-nums;
+}
+@media (max-width: 480px) {
+  .sheet-status {
+    padding: 10px;
+    gap: 8px;
+  }
+  .sheet-status button {
+    padding: 8px;
+    font-size: 13px;
+  }
+}

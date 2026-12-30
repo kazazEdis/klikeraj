@@ -1,10 +1,11 @@
+import {SyncStatus, useSheetCheck, changedTool} from './SyncStatus';
 import {dailyBackup} from './safety';
 import {reconcile as mergeChanges} from './reconcile';
 import {Overview} from './Overview';
 import Team from './Team';
 import {AccessPanel} from './AccessPanel';
 import {Labels, Scanner, Report, Directory} from './Field';
-import {publish, pull, version} from './google';
+import {publish, pull} from './google';
 import {useEffect, useRef, useState} from 'react';
 import {useLocale} from '../locale';
 import Icon from '../Icon';
@@ -96,75 +97,99 @@ function PersonalEquipment() {
   const [backupError, backupFailed] = useState(false);
   const [syncError, setSyncError] = useState('');
   const locked = useRef(false);
-  useEffect(() => {
-    if (!token || !data?.link || panel || busy) return;
+  const sheet = useSheetCheck(token, data?.link);
+  const [notice, notify] = useState('');
+  async function refresh(
+    background = false,
+    button?: EventTarget,
+  ): Promise<State | undefined> {
+    if (!data?.link || !token || !navigator.onLine) return data;
+    if (locked.current) return;
     const snapshot = data;
     const link = data.link;
-    async function reconcile() {
-      if (locked.current || !navigator.onLine || document.hidden) return;
-      locked.current = true;
-      sync(true);
-      try {
-        const latest = await readState();
-        if (latest.revision !== snapshot.revision) {
-          set(latest);
-          return;
-        }
-        if (snapshot.dirty) {
-          if ((await version(token, link.id)) !== link.version) {
-            const remote = await pull(token, link.id);
-            const result = mergeChanges(snapshot, remote);
-            if (!result.merged) throw Error('Conflict');
-            set(await save(snapshot, result.merged, remote.photos));
-            return;
-          }
-          const updated = await publish(token, snapshot);
-          set(await save(snapshot, {...snapshot, link: updated, dirty: false}));
-        } else if ((await version(token, link.id)) !== link.version) {
-          const incoming = await pull(token, link.id, snapshot);
-          set(
-            await save(
-              snapshot,
-              {...snapshot, ...incoming.data, link: incoming.link},
-              incoming.photos,
-            ),
-          );
-        } else {
-          try {
-            await dailyBackup(token, snapshot);
-            backupFailed(false);
-          } catch {
-            backupFailed(true);
-          }
-        }
-        setSyncError('');
-      } catch (e) {
-        const reason = e instanceof Error ? e.message : '';
-        if (reason === '401') {
-          setToken('');
-          show({title: 'Google Sheets'});
-        }
-        setSyncError(
-          reason === 'Conflict'
-            ? 'The sheet changed. Back up your work and load the latest sheet.'
-            : 'Sync paused. Check your connection or sign in again.',
-        );
-      } finally {
-        locked.current = false;
-        sync(false);
+    locked.current = true;
+    sync(true);
+    try {
+      const latest = await readState();
+      if (latest.revision !== snapshot.revision) {
+        set(latest);
+        notify('Register updated. Check the latest handoff.');
+        return;
       }
+      const changed = (await sheet.read(button)) !== link.version;
+      let next = snapshot;
+      if (changed) {
+        const remote = await pull(
+          token,
+          link.id,
+          snapshot.dirty ? undefined : snapshot,
+        );
+        if (snapshot.dirty) {
+          const result = mergeChanges(snapshot, remote);
+          if (!result.merged) throw Error('Conflict');
+          next = await save(snapshot, result.merged, remote.photos);
+        } else {
+          next = await save(
+            snapshot,
+            {...snapshot, ...remote.data, link: remote.link},
+            remote.photos,
+          );
+        }
+        set(next);
+      }
+      if (next.dirty) {
+        const updated = await publish(token, next);
+        next = await save(next, {...next, link: updated, dirty: false});
+        set(next);
+      } else if (background && !changed) {
+        try {
+          await dailyBackup(token, snapshot);
+          backupFailed(false);
+        } catch {
+          backupFailed(true);
+        }
+      }
+      sheet.checked();
+      setSyncError('');
+      return next;
+    } catch (e) {
+      const reason = e instanceof Error ? e.message : '';
+      if (reason === '401') {
+        setToken('');
+        show({title: 'Google Sheets'});
+      }
+      setSyncError(
+        reason === 'Conflict'
+          ? 'The sheet changed. Back up your work and load the latest sheet.'
+          : 'Sync paused. Check your connection or sign in again.',
+      );
+    } finally {
+      locked.current = false;
+      sync(false);
     }
+  }
+  useEffect(() => {
+    if (!token || !data?.link || panel || busy) return;
+    const reconcile = () => {
+      if (!document.hidden) void refresh(true);
+    };
     const timer = setTimeout(reconcile, 600);
     const poll = setInterval(reconcile, 30000);
+    window.addEventListener('focus', reconcile);
     window.addEventListener('online', reconcile);
     document.addEventListener('visibilitychange', reconcile);
     return () => {
       clearTimeout(timer);
       clearInterval(poll);
+      window.removeEventListener('focus', reconcile);
       window.removeEventListener('online', reconcile);
       document.removeEventListener('visibilitychange', reconcile);
     };
   }, [data, token, panel, busy]);
+  useEffect(() => {
+    // Revalidate the saved link when a new Google session starts in Settings.
+    if (token && panel?.title === 'Google Sheets' && data?.link) void refresh();
+  }, [token]);
   function close() {
     show(undefined);
     fail('');
@@ -216,6 +241,29 @@ function PersonalEquipment() {
     selectSite('');
     limitDue(false);
   }
+  async function begin(next: Panel, button?: EventTarget) {
+    notify('');
+    const fresh = await refresh(false, button);
+    if (!fresh) {
+      if (panel) close();
+      return;
+    }
+    if (!next.tool) {
+      show(next);
+      return;
+    }
+    const tag = next.tool.tag;
+    const updated = fresh.tools.find((x) => x.tag === tag);
+    if (
+      !updated ||
+      (next.title !== 'History' && changedTool(current, fresh, tag))
+    ) {
+      close();
+      notify('This tool changed. Review its latest status before continuing.');
+      return;
+    }
+    show({...next, tool: updated});
+  }
   const props = {data, commit, run};
   const open = openLoans(data);
   const status = (tool: Tool) =>
@@ -254,29 +302,9 @@ function PersonalEquipment() {
         <div>
           <a href={lang === 'hr' ? '/hr/' : '/'}>← {t('Counters')}</a>
           <h1>{t('Inventory tracker')}</h1>
-          <small role="status">
-            {t('Saved on this device')}
-            {data.link &&
-              ' · ' +
-                t(
-                  syncing
-                    ? 'Syncing…'
-                    : !online
-                      ? 'Offline'
-                      : !token
-                        ? 'Sign in to resume sync'
-                        : syncError || 'Auto-sync on',
-                )}
-            {data.link && data.dirty
-              ? ' · ' +
-                t('Sheet update pending') +
-                ' (' +
-                Math.max(1, pending) +
-                ')'
-              : ''}
-            {mediaPending > 0 &&
-              ' · ' + t('Pending images') + ' (' + mediaPending + ')'}
-          </small>
+          {!data.link && (
+            <small role="status">{t('Saved on this device')}</small>
+          )}
         </div>
         <div className="eq-buttons">
           <button disabled={syncing} onClick={() => show({title: 'Share'})}>
@@ -300,7 +328,8 @@ function PersonalEquipment() {
           <button
             className="primary"
             disabled={syncing}
-            onClick={() => show({title: 'Add tool'})}
+            onPointerDown={sheet.prepare}
+            onClick={(e) => void begin({title: 'Add tool'}, e.currentTarget)}
           >
             <Icon name="plus" />
             {t('Add tool')}
@@ -308,16 +337,24 @@ function PersonalEquipment() {
         </div>
       </div>
       {data.link && (
-        <a
-          href={
-            'https://docs.google.com/spreadsheets/d/' + data.link.id + '/edit'
-          }
-          rel="noreferrer"
-          target="_blank"
-        >
-          {t('Open spreadsheet')} ↗
-        </a>
+        <SyncStatus
+          link={data.link}
+          owner
+          time={sheet.time}
+          signedIn={!!token}
+          online={online}
+          busy={syncing}
+          error={syncError}
+          pending={data.dirty ? Math.max(1, pending) : 0}
+          images={mediaPending}
+          refresh={() => {
+            notify('');
+            if (token) void refresh();
+            else show({title: 'Google Sheets'});
+          }}
+        />
       )}
+      {notice && <p role="status">{t(notice)}</p>}
       {backupError && (
         <p role="alert">
           {t(
@@ -358,12 +395,6 @@ function PersonalEquipment() {
             find(tag);
           }}
         />
-      )}
-      {data.link && (
-        <small>
-          {t('Last transfer')} ·{' '}
-          {new Date(data.link.synced).toLocaleString(lang)}
-        </small>
       )}
       <div className="eq-filters">
         {filters.map((f) => (
@@ -442,7 +473,10 @@ function PersonalEquipment() {
                   <button
                     className="eq-name"
                     disabled={syncing}
-                    onClick={() => show({title: 'History', tool: x})}
+                    onPointerDown={sheet.prepare}
+                    onClick={(e) =>
+                      void begin({title: 'History', tool: x}, e.currentTarget)
+                    }
                   >
                     <span>#{x.tag}</span>
                     <div>
@@ -490,7 +524,10 @@ function PersonalEquipment() {
                   <button
                     className="eq-log"
                     disabled={syncing}
-                    onClick={() => show({title: 'History', tool: x})}
+                    onPointerDown={sheet.prepare}
+                    onClick={(e) =>
+                      void begin({title: 'History', tool: x}, e.currentTarget)
+                    }
                     aria-label={t('History') + ' ' + x.tag}
                   >
                     <Icon name="history" />
@@ -498,7 +535,10 @@ function PersonalEquipment() {
                   <button
                     className={loan ? 'eq-return' : 'eq-issue'}
                     disabled={syncing}
-                    onClick={() => show({title: action, tool: x})}
+                    onPointerDown={sheet.prepare}
+                    onClick={(e) =>
+                      void begin({title: action, tool: x}, e.currentTarget)
+                    }
                   >
                     {t(action)}
                   </button>
@@ -513,14 +553,18 @@ function PersonalEquipment() {
           ref={ref}
           aria-label={t(panel.title)}
           onCancel={(e) => {
-            if (busy) e.preventDefault();
+            if (busy || syncing) e.preventDefault();
             else close();
           }}
         >
           <section key={panel.title}>
             <div className="row">
               <h2>{t(panel.title)}</h2>
-              <button disabled={busy} onClick={close} aria-label={t('Close')}>
+              <button
+                disabled={busy || syncing}
+                onClick={close}
+                aria-label={t('Close')}
+              >
                 <Icon name="close" />
               </button>
             </div>
@@ -529,7 +573,7 @@ function PersonalEquipment() {
                 #{tool.tag} · {tool.model}
               </strong>
             )}
-            <fieldset disabled={busy}>
+            <fieldset disabled={busy || syncing}>
               {panel.title === 'Scan QR' && (
                 <Scanner
                   select={(tag) => {
@@ -537,7 +581,7 @@ function PersonalEquipment() {
                       (x) => x.tag.toUpperCase() === tag.toUpperCase(),
                     );
                     if (!tool) return false;
-                    show({
+                    void begin({
                       title: open.has(tool.tag)
                         ? 'Return'
                         : tool.hold
@@ -574,7 +618,10 @@ function PersonalEquipment() {
                 <Log
                   tool={tool}
                   data={data}
-                  edit={() => show({title: 'Edit tool', tool})}
+                  prepare={sheet.prepare}
+                  edit={(button) =>
+                    void begin({title: 'Edit tool', tool}, button)
+                  }
                 />
               )}
               {panel.title === 'Import & export' && <Files {...props} />}
@@ -597,9 +644,24 @@ function PersonalEquipment() {
                   </>
                 ))}
               {panel.title === 'Google Sheets' && (
-                <Sheets {...props} token={token} setToken={setToken} />
+                <>
+                  {data.link && token && (
+                    <SyncStatus
+                      link={data.link}
+                      time={sheet.time}
+                      online={online}
+                      busy={syncing}
+                      error={syncError}
+                      pending={data.dirty ? Math.max(1, pending) : 0}
+                      images={mediaPending}
+                      refresh={() => void refresh()}
+                    />
+                  )}
+                  <Sheets {...props} token={token} setToken={setToken} />
+                </>
               )}
             </fieldset>
+            {syncing && <small role="status">{t('Syncing…')}</small>}
             {busy && <small role="status">{t('Working…')}</small>}
             {error && <p role="alert">{t(error)}</p>}
           </section>

@@ -17,6 +17,16 @@ for (const path of pages) {
     {url},
   ).window.document;
   assert.equal(doc.querySelector('link[rel=canonical]').href, url);
+  const alternate = doc.querySelector('link[type="text/markdown"]');
+  assert.equal(alternate.href, url + 'index.md');
+  const markdown = fs.readFileSync('build' + path + 'index.md', 'utf8');
+  assert.ok(markdown.includes('url: ' + url + '\n'));
+  assert.ok(
+    markdown.includes(
+      '# ' + doc.querySelector('h1').textContent.trim().replace(/\s+/g, ' '),
+    ),
+  );
+  assert.doesNotMatch(markdown, /#team=|#tag=|<script|access_token/);
   const lang = doc.documentElement.lang;
   assert.ok(
     doc.querySelector('meta[name=robots]').content.startsWith('index,'),
@@ -67,7 +77,7 @@ for (const match of fs
   .matchAll(/\((https:[^)]+)\)/g)) {
   const url = new URL(match[1]);
   assert.equal(url.origin, site);
-  assert.ok(seen.has(url.pathname));
+  assert.ok(seen.has(url.pathname.replace(/index\.md$/, '')));
 }
 console.log(pages.length, 'unique pages verified');
 

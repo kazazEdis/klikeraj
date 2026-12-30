@@ -1,3 +1,4 @@
+import {SyncStatus, useSheetCheck, changedTool} from './SyncStatus';
 import {useEffect, useRef, useState} from 'react';
 import {useLocale} from '../locale';
 import {localDay} from '../model';
@@ -48,6 +49,7 @@ export default function Team() {
   const [token, setToken] = useState('');
   const [need, pick] = useState<keyof Resources>();
   const [data, set] = useState<State>();
+  const sheet = useSheetCheck(token, data?.link);
   const [tool, choose] = useState<Tool>();
   const [scan, scanning] = useState(false);
   const [filter, filterBy] = useState<'Check out' | 'Return'>();
@@ -124,7 +126,11 @@ export default function Team() {
       try {
         await verify(token, link);
         const changed = (await version(token, link.id)) !== link.version;
-        if (!live || !changed || tool) return;
+        if (!live || tool) return;
+        if (!changed) {
+          sheet.checked();
+          return;
+        }
         const next = await openTeam(token, link);
         if (live) {
           close();
@@ -249,6 +255,34 @@ export default function Team() {
 
   const current = data;
   const linked = data.link;
+  function refresh(target?: Tool, button?: EventTarget) {
+    const id = generation.current;
+    run(async () => {
+      const [, remote] = await Promise.all([
+        verify(token, linked),
+        sheet.read(button),
+      ]);
+      if (id !== generation.current) return;
+      const fresh =
+        remote === linked.version ? current : await openTeam(token, linked);
+      if (id !== generation.current) return;
+      sheet.checked();
+      set(fresh);
+      if (target) {
+        const latest = fresh.tools.find((x) => x.tag === target.tag);
+        scanning(false);
+        if (!latest || changedTool(current, fresh, target.tag)) {
+          filterBy(undefined);
+          find(target.tag);
+          notify(
+            'This tool changed. Review its latest status before continuing.',
+          );
+          return;
+        }
+        choose(latest);
+      }
+    }, 'Could not refresh. Check your connection and try again.');
+  }
   async function commit(next: State, photos: Photos = new Map()) {
     const id = generation.current;
     await verify(token, linked);
@@ -342,13 +376,21 @@ export default function Team() {
                 : data.tools.filter((x) => !x.hold && !open.has(x.tag)).length}
             </button>
           ))}
-          <button aria-label={t('Scan QR')} onClick={() => scanning(true)}>
+          <button
+            disabled={busy}
+            aria-label={t('Scan QR')}
+            onClick={() => scanning(true)}
+          >
             <Icon name="focus" />
           </button>
         </div>
-        <small>
-          {t('Last transfer')} · {new Date(linked.synced).toLocaleString()}
-        </small>
+        <SyncStatus
+          link={linked}
+          time={sheet.time}
+          busy={busy}
+          error={error}
+          refresh={() => refresh()}
+        />
         {notice && <p role="status">{t(notice)}</p>}
         <label className="eq-search">
           <Icon name="search" />
@@ -396,8 +438,9 @@ export default function Team() {
                 </div>
                 <button
                   className={loan ? 'eq-return' : 'eq-issue'}
-                  disabled={x.hold && !loan}
-                  onClick={() => choose(x)}
+                  disabled={busy || (x.hold && !loan)}
+                  onPointerDown={sheet.prepare}
+                  onClick={(e) => refresh(x, e.currentTarget)}
                 >
                   {t(loan ? 'Return' : x.hold ? 'On hold' : 'Check out')}
                 </button>
@@ -432,8 +475,7 @@ export default function Team() {
                           (!y.hold || open.has(y.tag)),
                       );
                       if (!x) return false;
-                      choose(x);
-                      scanning(false);
+                      refresh(x);
                       return true;
                     }}
                   />

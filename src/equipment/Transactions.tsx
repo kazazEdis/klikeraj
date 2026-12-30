@@ -456,10 +456,12 @@ export function Log({
   tool,
   data,
   edit,
+  prepare,
 }: {
   tool: Tool;
   data: State;
-  edit: () => void;
+  prepare: React.PointerEventHandler<HTMLButtonElement>;
+  edit: (button: EventTarget) => void;
 }) {
   const {t} = useLocale();
   const loans = data.loans.filter((x) => x.tag === tool.tag).reverse();
@@ -467,7 +469,7 @@ export function Log({
     <>
       <div className="row">
         <small>{tool.serial || t('No serial number')}</small>
-        <button onClick={edit}>
+        <button onPointerDown={prepare} onClick={(e) => edit(e.currentTarget)}>
           <Icon name="edit" />
           {t('Edit tool')}
         </button>

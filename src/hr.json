@@ -452,5 +452,13 @@
   "Select the spreadsheet from the pasted link.": "Odaberi tablicu s unesene poveznice.",
   "Google is busy. Wait a minute and try again.": "Google je zauzet. Pričekaj minutu pa pokušaj ponovno.",
   "Sharing includes every tab in this spreadsheet. Use a separate workbook for private data.": "Dijeljenje uključuje sve kartice u ovoj tablici. Za privatne podatke koristi zasebnu datoteku.",
-  "File selection is unavailable. Links only work for spreadsheets already authorized for Klikeraj.": "Odabir datoteke nije dostupan. Poveznice rade samo za tablice kojima Klikeraj već ima pristup."
+  "File selection is unavailable. Links only work for spreadsheets already authorized for Klikeraj.": "Odabir datoteke nije dostupan. Poveznice rade samo za tablice kojima Klikeraj već ima pristup.",
+  "Connected": "Povezano",
+  "Refresh": "Osvježi",
+  "Last checked": "Zadnja provjera",
+  "Sync paused": "Sinkronizacija zaustavljena",
+  "Sign in": "Prijavi se",
+  "Pending changes": "Izmjene na čekanju",
+  "This tool changed. Review its latest status before continuing.": "Stanje alata se promijenilo. Provjeri najnovije stanje prije nastavka.",
+  "Could not refresh. Check your connection and try again.": "Osvježavanje nije uspjelo. Provjeri vezu i pokušaj ponovno."
 }

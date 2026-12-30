@@ -4,6 +4,7 @@
 
 ## Official guides
 
+- [Markdown directory](https://klikeraj.com/guides/index.md): English guides in Markdown.
 - [Klikeraj](https://klikeraj.com/): Count scores, visitors, habits and repetitions, then export results.
 - [Getting started](https://klikeraj.com/guides/): Using multiple counters, local storage, backups and exports.
 - [Inventory tracker](https://klikeraj.com/inventory-tracker/): Register equipment and check tools in or out.
@@ -12,6 +13,7 @@
 
 ## Hrvatski
 
+- [Vodiči u Markdownu](https://klikeraj.com/hr/guides/index.md): Hrvatski vodiči.
 - [Klikeraj](https://klikeraj.com/hr/): Besplatni online brojač i evidencija alata.
 - [Vodiči](https://klikeraj.com/hr/guides/): Brojanje, izvoz i povezivanje Google tablica.
 - [Evidencija opreme](https://klikeraj.com/hr/inventory-tracker/): Zaduživanje i povrat alata.

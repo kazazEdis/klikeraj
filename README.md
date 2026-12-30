@@ -93,3 +93,13 @@ Google Sheets → Daily Drive backups is optional. On the first successful idle 
 ### Search verification
 
 Run npm run build and npm run check:seo. The second command checks the generated pages, sitemap, linked languages, unique titles and descriptions, structured data and internal navigation. In production, verify crawler access at the CDN and track the Klikeraj query in Search Console. Search engines choose rankings and citations independently.
+
+### Connection status and refresh
+
+Last checked shows the latest successful version check or transfer. Refresh checks the linked spreadsheet and can also send pending local edits. Owners can work offline, while employees need a connection. Pressing an edit or handoff button starts a read-only version check. Clicking or using the keyboard waits for a current register before opening the form. If the selected tool changed, review the new state and choose the action again. The existing write-time checks remain in place.
+
+### Markdown for public pages
+
+The production build generates a linked `index.md` for every sitemap page using only the static HTML. Cloudflare Pages serves these as Markdown with canonical links to HTML and a noindex header to avoid duplicate search results. The Markdown generator does not run React or read browser storage, Google data or invitation links.
+
+[Cloudflare Markdown for Agents](https://developers.cloudflare.com/fundamentals/reference/markdown-for-agents/) is an optional additional feature for eligible zones. Under Agent Readiness → Markdown for Agents, review the default Content-Signal policy before enabling Serve Markdown to AI agents. Test the deployed zone using `curl -i -H 'Accept: text/markdown' https://klikeraj.com/guides/` and check for a Markdown content type and Vary on Accept. Direct Markdown files work independently of this setting.
