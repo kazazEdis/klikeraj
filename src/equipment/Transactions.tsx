@@ -1,3 +1,5 @@
+import {Photo, Signature} from './Media';
+import {people} from './directory';
 import {useEffect, useState} from 'react';
 import {useLocale} from '../locale';
 import Icon from '../Icon';
@@ -11,7 +13,7 @@ import {
   type Inspection,
   type State,
 } from './register';
-import {compress, readPhoto, type Photos} from './storage';
+import {compress, type Photos} from './storage';
 
 export interface Actions {
   data: State;
@@ -33,6 +35,10 @@ export function ToolForm({tool, data, commit, run}: Actions & {tool?: Tool}) {
           model: text('model'),
           serial: text('serial'),
           hold: form.has('hold'),
+          site: text('site'),
+          serviced: text('serviced'),
+          due: text('due'),
+          cost: text('cost'),
         };
         if (
           !next.tag ||
@@ -80,6 +86,44 @@ export function ToolForm({tool, data, commit, run}: Actions & {tool?: Tool}) {
           defaultValue={tool?.serial}
         />
       </label>
+      <label>
+        {t('Site')}
+        <input
+          name="site"
+          maxLength={100}
+          list="sites"
+          defaultValue={tool?.site}
+        />
+        <datalist id="sites">
+          {[...new Set(data.tools.map((x) => x.site).filter(Boolean))].map(
+            (x) => (
+              <option key={x}>{x}</option>
+            ),
+          )}
+        </datalist>
+      </label>
+      <details open={tool?.hold}>
+        <summary>{t('Maintenance')}</summary>
+        <label>
+          {t('Last service')}
+          <input name="serviced" type="date" defaultValue={tool?.serviced} />
+        </label>
+        <label>
+          {t('Repair cost (€)')}
+          <input
+            name="cost"
+            type="number"
+            step="0.01"
+            min="0"
+            max="999999999"
+            defaultValue={tool?.cost}
+          />
+        </label>
+        <label>
+          {t('Next inspection')}
+          <input name="due" type="date" defaultValue={tool?.due} />
+        </label>
+      </details>
       {!out && (
         <label>
           <input type="checkbox" name="hold" defaultChecked={tool?.hold} />
@@ -96,23 +140,6 @@ export function ToolForm({tool, data, commit, run}: Actions & {tool?: Tool}) {
 
 function Evidence({check, label}: {check: Inspection; label: string}) {
   const {lang, t} = useLocale();
-  const [src, set] = useState<string>();
-  const [failed, fail] = useState(false);
-  useEffect(() => {
-    if (!check.photo) return;
-    let active = true;
-    readPhoto(check.photo)
-      .then((url) => {
-        if (active) {
-          set(url);
-          fail(!url);
-        }
-      })
-      .catch(() => fail(true));
-    return () => {
-      active = false;
-    };
-  }, [check.photo]);
   return (
     <div className="evidence">
       <strong>{t(label)}</strong>
@@ -122,21 +149,18 @@ function Evidence({check, label}: {check: Inspection; label: string}) {
           timeStyle: 'short',
         })}
       </small>
-      {src ? (
-        <a href={src} download={label + '-' + check.time.slice(0, 10) + '.jpg'}>
-          <img alt={t(label)} src={src} />
-          {t('Download photo')}
-        </a>
+      {check.photo ? (
+        [check.photo, ...(check.extra ?? [])].map((id, i) => (
+          <Photo key={i} id={id} label={t(label)} />
+        ))
       ) : (
-        <small>
-          {t(
-            failed
-              ? 'Photo unavailable'
-              : check.photo
-                ? 'Loading…'
-                : 'No photo',
-          )}
-        </small>
+        <small>{t('No photo')}</small>
+      )}
+      {check.signature && (
+        <>
+          <small>{t('Signature')}</small>
+          <Photo id={check.signature} label={t('Signature')} />
+        </>
       )}
       <b>{t(check.condition)}</b>
       {check.note && <p>{check.note}</p>}
@@ -147,18 +171,31 @@ export function Inspect({tool, data, commit, run}: Actions & {tool: Tool}) {
   const {t} = useLocale();
   const loan = openLoans(data).get(tool.tag);
   const [condition, choose] = useState<Condition>('Good');
-  const [image, setImage] = useState('');
+  const [images, setImages] = useState<string[]>([]);
+  const [signature, sign] = useState('');
+  const [directory, setDirectory] = useState<string[]>([]);
+  useEffect(() => {
+    people()
+      .then(setDirectory)
+      .catch(() => {});
+  }, []);
   const [busy, wait] = useState(false);
   const [error, fail] = useState('');
   const [worker, setWorker] = useState(loan?.worker ?? '');
   async function select(e: React.ChangeEvent<HTMLInputElement>) {
-    const file = e.target.files?.[0];
+    const files = Array.from(e.target.files ?? []);
     e.target.value = '';
-    if (!file) return;
+    if (!files.length) return;
+    if (files.length + images.length > 6) {
+      fail('Up to six photos per inspection.');
+      return;
+    }
     wait(true);
     fail('');
     try {
-      setImage(await compress(file));
+      const added = [];
+      for (const file of files) added.push(await compress(file));
+      setImages([...images, ...added]);
     } catch {
       fail('Cannot read this photo. Try a JPEG or PNG.');
     } finally {
@@ -179,19 +216,24 @@ export function Inspect({tool, data, commit, run}: Actions & {tool: Tool}) {
           const note = String(
             new FormData(e.currentTarget).get('note') ?? '',
           ).trim();
-          const photo = image ? uid() : '';
+          const media = new Map<string, string>();
+          function attach(image: string) {
+            const key = uid();
+            media.set(key, image);
+            return key;
+          }
+          const [photo = '', ...extra] = images.map(attach);
           const check = {
             time: new Date().toISOString(),
             condition,
             note,
             photo,
+            extra: extra.length ? extra : undefined,
+            signature: signature ? attach(signature) : undefined,
           };
           run(async () => {
             const next = handoff(data, tool, worker, check, !!loan);
-            await commit(
-              {...data, ...next, dirty: true},
-              image ? new Map([[photo, image]]) : undefined,
-            );
+            await commit({...data, ...next, dirty: true}, media);
           });
         }}
       >
@@ -208,7 +250,9 @@ export function Inspect({tool, data, commit, run}: Actions & {tool: Tool}) {
               placeholder={t('Person’s name')}
             />
             <datalist id="workers">
-              {[...new Set(data.loans.map((l) => l.worker))].map((w) => (
+              {[
+                ...new Set([...directory, ...data.loans.map((l) => l.worker)]),
+              ].map((w) => (
                 <option key={w}>{w}</option>
               ))}
             </datalist>
@@ -255,6 +299,7 @@ export function Inspect({tool, data, commit, run}: Actions & {tool: Tool}) {
           <label>
             {t('Upload photo')}
             <input
+              multiple
               type="file"
               accept="image/*"
               disabled={busy}
@@ -264,14 +309,20 @@ export function Inspect({tool, data, commit, run}: Actions & {tool: Tool}) {
         </div>
         {busy && <small>{t('Loading…')}</small>}
         {error && <p role="alert">{t(error)}</p>}
-        {image && (
-          <>
+        {images.map((image, i) => (
+          <div key={i}>
             <img className="preview" alt={t('Condition photo')} src={image} />
-            <button type="button" onClick={() => setImage('')}>
+            <button
+              type="button"
+              onClick={() =>
+                setImages(images.filter((_, index) => index !== i))
+              }
+            >
               {t('Remove photo')}
             </button>
-          </>
-        )}
+          </div>
+        ))}
+        <Signature change={sign} />
         <button disabled={busy || !worker.trim()} className="primary">
           {t(loan ? 'Confirm return' : 'Confirm checkout')}
         </button>
@@ -299,6 +350,21 @@ export function Log({
           {t('Edit tool')}
         </button>
       </div>
+      {data.rows
+        ?.filter(
+          (v) =>
+            v.tag === tool.tag &&
+            (v.event === 'Edit' || v.event === 'Register'),
+        )
+        .reverse()
+        .map((v) => (
+          <small key={v.id}>
+            {v.from.slice(0, 10)} · {v.site}{' '}
+            {v.serviced && ' · ' + t('Last service') + ' ' + v.serviced}{' '}
+            {v.cost && ' · €' + v.cost}{' '}
+            {v.due && ' · ' + t('Next inspection') + ' ' + v.due}
+          </small>
+        ))}
       {!loans.length && <p>{t('No handoffs yet.')}</p>}
       {loans.map((l, i) => (
         <div className="loan" key={i}>

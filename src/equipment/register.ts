@@ -8,12 +8,18 @@ export interface Tool {
   model: string;
   serial: string;
   hold: boolean;
+  site?: string;
+  serviced?: string;
+  due?: string;
+  cost?: string;
 }
 export interface Inspection {
   time: string;
   condition: Condition;
   note: string;
   photo: string;
+  extra?: string[];
+  signature?: string;
 }
 export interface Loan {
   tag: string;
@@ -31,6 +37,7 @@ export interface Link {
   id: string;
   version: string;
   synced: string;
+  count?: number;
 }
 export interface State extends Register {
   rows?: import('./history').Version[];
@@ -62,8 +69,35 @@ function inspection(value: unknown): value is Inspection {
     new Date(value.time).toISOString() === value.time &&
     oneOf(conditions, value.condition) &&
     field(value.note, 500, true) &&
+    validMedia(value) &&
     typeof value.photo === 'string' &&
     /^[a-zA-Z0-9_-]{0,150}$/.test(value.photo)
+  );
+}
+export function validDetails(x: Record<string, unknown>) {
+  return (
+    (x.site === undefined || field(x.site, 100, true)) &&
+    [x.serviced, x.due].every(
+      (day) =>
+        day === undefined ||
+        day === '' ||
+        (typeof day === 'string' &&
+          /^\d{4}-\d{2}-\d{2}$/.test(day) &&
+          Number.isFinite(Date.parse(day)) &&
+          new Date(day).toISOString().slice(0, 10) === day),
+    ) &&
+    (x.cost === undefined ||
+      x.cost === '' ||
+      (typeof x.cost === 'string' && /^\d{1,9}(\.\d{1,2})?$/.test(x.cost)))
+  );
+}
+export function validMedia(x: Record<string, unknown>) {
+  const key = (value: unknown) =>
+    typeof value === 'string' && /^[a-zA-Z0-9_-]{1,150}$/.test(value);
+  return (
+    (x.extra === undefined ||
+      (Array.isArray(x.extra) && x.extra.length <= 5 && x.extra.every(key))) &&
+    (x.signature === undefined || key(x.signature))
   );
 }
 function validTool(x: unknown): x is Tool {
@@ -72,6 +106,7 @@ function validTool(x: unknown): x is Tool {
     field(x.tag, 40) &&
     field(x.model, 100) &&
     field(x.serial, 100, true) &&
+    validDetails(x) &&
     typeof x.hold === 'boolean'
   );
 }
@@ -155,7 +190,11 @@ export function photoKeys(data: Register) {
   return [
     ...new Set(
       data.loans
-        .flatMap((x) => [x.out.photo, x.back?.photo ?? ''])
+        .flatMap((x) =>
+          [x.out, x.back].flatMap((c) =>
+            c ? [c.photo, ...(c.extra ?? []), c.signature ?? ''] : [],
+          ),
+        )
         .filter(Boolean),
     ),
   ];
@@ -168,6 +207,10 @@ export const toolHead = [
   'Status',
   'Issued to',
   'Out since',
+  'Site',
+  'Last service',
+  'Next inspection',
+  'Cost EUR',
 ];
 export const loanHead = [
   'Tag',
@@ -180,6 +223,10 @@ export const loanHead = [
   'Condition in',
   'Note in',
   'Photo in',
+  'Extra photos out',
+  'Signature out',
+  'Extra photos in',
+  'Signature in',
 ];
 export function rowsFor(data: Register, photo: (key: string) => string) {
   const open = openLoans(data);
@@ -200,6 +247,10 @@ export function rowsFor(data: Register, photo: (key: string) => string) {
           loan ? 'Out' : t.hold ? 'On hold' : 'Available',
           loan?.worker ?? '',
           loan?.out.time ?? '',
+          t.site,
+          t.serviced,
+          t.due,
+          t.cost,
         ];
       }),
     ],
@@ -210,6 +261,10 @@ export function rowsFor(data: Register, photo: (key: string) => string) {
         l.worker,
         ...columns(l.out),
         ...columns(l.back),
+        l.out.extra?.map(photo).join(' '),
+        l.out.signature ? photo(l.out.signature) : '',
+        l.back?.extra?.map(photo).join(' '),
+        l.back?.signature ? photo(l.back.signature) : '',
       ]),
     ],
   ];

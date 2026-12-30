@@ -12,7 +12,7 @@ Run `npm run build` and serve the entire `build/` directory from the domain root
 
 For [Cloudflare Pages](https://developers.cloudflare.com/pages/configuration/build-image/), use build system v3, the repository root, automatic dependency installation, build command `npm run build` and output directory `build`. Pages reads `.node-version` at the root. Check for a conflicting `NODE_VERSION` override in both production and preview settings. Leave `SKIP_DEPENDENCY_INSTALL` unset. Check the repository connection and production branch in Pages before merging.
 
-The sitemap and canonical tags assume https://klikeraj.com/. After publishing, check the previously submitted sitemap at https://klikeraj.com/sitemap.xml in Google Search Console. It contains 16 URLs, eight per language. Track impressions and clicks by page and query.
+The sitemap and canonical tags assume https://klikeraj.com/. After publishing, check the previously submitted sitemap at https://klikeraj.com/sitemap.xml in Google Search Console. It contains 22 URLs, eleven per language. Track impressions and clicks by page and query.
 
 ## Modes and localization
 
@@ -30,7 +30,7 @@ Use Export to download all boards as JSON before switching devices or clearing b
 
 ## Equipment register
 
-Open **Equipment** from the mode selector, use the shortcut on Inventory or visit `/#equipment`. One independent register per browser origin lives in IndexedDB. Counter exports and read-only snapshots exclude the register. A tag identifies an individual tool even if several have the same model. Add tools individually or import a UTF-8 CSV with a header and three columns.
+Open **Equipment** from the mode selector, use the shortcut on Inventory or visit `/equipment/`. One independent register per browser origin lives in IndexedDB. Counter exports and read-only snapshots exclude the register. A tag identifies an individual tool even if several have the same model. Add tools individually or import a UTF-8 CSV with a header and three columns.
 
 ```csv
 Tag,Model,Serial
@@ -52,6 +52,16 @@ Record a worker or crew at checkout. Each inspection has a timestamp, condition,
 
 IndexedDB and Google Sheets use one SCD Type 2 table. Each tag has one current row. Each registration, edit, issue or return closes the previous version and opens another. Read the Person column on the current row to find the holder. A return clears the holder. The app builds the two CSV reports and paired inspections from those versions. Keep the Inventory sheet headers and row order intact. Use Klikeraj to change the data. Equipment v1 backups migrate locally using the earliest recorded handoff, or import time if none exists. Link a fresh spreadsheet for legacy two-tab registers.
 
-With the equipment view open, online and signed in, the app pushes pending changes shortly after each save, retries on reconnect and checks for remote changes every 30 seconds. Close open dialogs to resume sync. Reloading or token expiry requires signing in again. The app checks the Drive version before each write. Use one editor at a time because Sheets does not provide transactional conflict resolution. If both copies changed, export a full local backup before loading the remote register. Reconcile differences manually.
+With the equipment view open, online and signed in, the app pushes pending changes shortly after each save, retries on reconnect and checks for remote changes every 30 seconds. Close open dialogs to resume sync. Reloading or token expiry requires signing in again. The app checks the Drive version before each write. Use one editor at a time because Sheets does not provide transactional conflict resolution. If both copies changed, export a full local backup before loading the remote register. Use Merge independent changes for edits on distinct tags.
 
 Google Sheets → Migrate to another Drive prompts for the destination account and copies the local register into a new spreadsheet and private Drive photo folder. Load the latest register first, verify the current holder and download a backup. The app uploads the local JPEGs, rewrites every photo URL and switches connections only after the new sheet saves. The original remains intact. Other devices need the new URL and access to the destination account. A failed transfer can leave partial files in Drive. Sharing a sheet does not automatically grant access to photos. Ending the Google session clears the in-memory token. To revoke access use [Google account connections](https://myaccount.google.com/connections).
+
+### Field work and recovery
+
+Open `/equipment/` or `/hr/equipment/`. QR labels encode a public URL containing only the tag. A scan looks up the tag in the current register, so use globally unique tags if several sites share labels. Scanning opens a form and never submits a handoff. Use HTTPS or localhost for the camera, or enter the tag manually. Print labels and shift reports with the browser print dialog or choose Save as PDF. The shift report uses the device’s local calendar day. Check the site and worker before signing. A drawn signature is an optional acknowledgment, without identity verification.
+
+The directory keeps saved names on this browser. Recorded worker names travel with handoffs. Edit a tool to change sites, log its latest service date and cost in euros, and set its next inspection reminder. History preserves previous entries. Each inspection supports six images and a signature. The register keeps ten local recovery points including referenced images. Restoring disconnects the linked sheet. Storage eviction or clearing site data also deletes recovery points. Export independent backups regularly.
+
+Cloud sync adds new versions and closes superseded intervals. A legacy 14-column sheet is upgraded on its first updated save. On a conflict use Google Sheets → Merge independent changes. It checks the common history, downloads a backup and combines disjoint edits. If both copies changed the same tag, export the register, review the conflicting tags with the other operator, then explicitly load the authoritative sheet and re-enter corrections. Automatic merging cannot guarantee concurrent write isolation. Google may require an interactive sign-in after token expiry. Offline edits stay local until reconnected.
+
+Before opening OAuth to external users, verify the production origin and production client ID, test with a Google test account and a second destination account, and review the published privacy and terms pages for your jurisdiction. Use the site’s privacy and terms URLs in Google Auth Platform. Never deploy a client secret.

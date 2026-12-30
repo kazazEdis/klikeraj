@@ -28,7 +28,7 @@ export function loadGoogle() {
   });
   return loading;
 }
-export function signIn(clientId: string) {
+export function signIn(clientId: string, resume = false) {
   return new Promise<string>((resolve, reject) => {
     google.accounts.oauth2
       .initTokenClient({
@@ -39,7 +39,7 @@ export function signIn(clientId: string) {
           result.access_token ? resolve(result.access_token) : reject(Error()),
         error_callback: reject,
       })
-      .requestAccessToken({prompt: 'select_account'});
+      .requestAccessToken({prompt: resume ? '' : 'select_account'});
   });
 }
 async function request(token: string, url: string, body?: object) {
@@ -180,38 +180,15 @@ export async function publish(token: string, data: State): Promise<Link> {
   for (const key of photoKeys(data)) {
     files[key] = data.link?.files[key] ?? (await upload(token, folder, key));
   }
-  const tables = [tableRows(data.rows ?? upgrade(data), folder, files)];
-  // All values are literal strings, including serial numbers with leading zeros.
-  const requests = tables.flatMap((rows, sheetId) => [
-    {
-      updateSheetProperties: {
-        properties: {
-          sheetId,
-          gridProperties: {rowCount: Math.max(sizes[sheetId], rows.length + 1)},
-        },
-        fields: 'gridProperties.rowCount',
-      },
-    },
-    {
-      updateCells: {
-        range: {sheetId, startColumnIndex: 0, endColumnIndex: rows[0].length},
-        fields: 'userEnteredValue',
-        rows: rows.map((row) => ({
-          values: row.map((stringValue) => ({userEnteredValue: {stringValue}})),
-        })),
-      },
-    },
-    {
-      autoResizeDimensions: {
-        dimensions: {
-          sheetId,
-          dimension: 'COLUMNS',
-          startIndex: 0,
-          endIndex: rows[0].length,
-        },
-      },
-    },
-  ]);
+  const history = data.rows ?? upgrade(data);
+  const requests = sheetUpdates(
+    history,
+    folder,
+    files,
+    sizes[0],
+    data.link?.count,
+  );
+  if (!requests.length && data.link) return data.link;
   if (data.link) await checkVersion(token, data.link);
   await request(token, sheets + '/' + id + ':batchUpdate', {requests});
   return {
@@ -220,7 +197,63 @@ export async function publish(token: string, data: State): Promise<Link> {
     files,
     version: await version(token, id),
     synced: new Date().toISOString(),
+    count: data.rows?.length,
   };
+}
+
+// Keep existing versions immutable except for the end of each interval.
+// The first write to an older workbook also upgrades its header.
+export function sheetUpdates(
+  history: ReturnType<typeof upgrade>,
+  folder: string,
+  files: Record<string, string>,
+  capacity: number,
+  count = 0,
+) {
+  if (count > history.length) throw Error('Conflict');
+  if (count === history.length && count) return [];
+  const updates: object[] = [];
+  const rows = tableRows(history, folder, files);
+  if (rows.length > capacity)
+    updates.push({
+      appendDimension: {
+        sheetId: 0,
+        dimension: 'ROWS',
+        length: rows.length - capacity,
+      },
+    });
+  function write(rowIndex: number, columnIndex: number, values: string[][]) {
+    updates.push({
+      updateCells: {
+        start: {sheetId: 0, rowIndex, columnIndex},
+        fields: 'userEnteredValue',
+        rows: values.map((row) => ({
+          values: row.map((stringValue) => ({userEnteredValue: {stringValue}})),
+        })),
+      },
+    });
+  }
+  if (count) {
+    const changed = new Set(history.slice(count).map((row) => row.tag));
+    for (let i = count - 1; i >= 0 && changed.size; i--) {
+      if (changed.delete(history[i].tag))
+        write(i + 1, 11, [rows[i + 1].slice(11, 13)]);
+    }
+    write(count + 1, 0, rows.slice(count + 1));
+  } else {
+    write(0, 0, rows);
+    updates.push({
+      autoResizeDimensions: {
+        dimensions: {
+          sheetId: 0,
+          dimension: 'COLUMNS',
+          startIndex: 0,
+          endIndex: columns.length,
+        },
+      },
+    });
+  }
+  return updates;
 }
 
 function table(raw: unknown, header: string[]) {
@@ -242,7 +275,12 @@ function table(raw: unknown, header: string[]) {
 }
 export function parseSheet(raw: unknown) {
   if (!isObject(raw) || !Array.isArray(raw.valueRanges)) throw Error();
-  const values = table(raw.valueRanges[0], columns);
+  const source = raw.valueRanges[0];
+  const legacy =
+    isObject(source) &&
+    Array.isArray(source.values) &&
+    source.values[0]?.length === 14;
+  const values = table(source, legacy ? columns.slice(0, 14) : columns);
   const folder = values[0]?.[13];
   if (!folder || !fileId.test(folder)) throw Error();
   const rows = values.map(
@@ -261,7 +299,20 @@ export function parseSheet(raw: unknown) {
       until,
       current,
       bucket,
+      site,
+      serviced,
+      due,
+      cost,
+      additional,
+      signatureURL,
     ]) => {
+      function fileKey(link: string) {
+        const key = link.match(
+          /^https:\/\/drive\.google\.com\/file\/d\/([\w-]{10,150})\/view$/,
+        )?.[1];
+        if (!key) throw Error();
+        return key;
+      }
       const photo = url
         ? url.match(
             /^https:\/\/drive\.google\.com\/file\/d\/([\w-]{10,150})\/view$/,
@@ -281,6 +332,12 @@ export function parseSheet(raw: unknown) {
         serial,
         event,
         hold: status === 'Hold',
+        site,
+        serviced,
+        due,
+        cost,
+        extra: additional ? additional.split(' ').map(fileKey) : undefined,
+        signature: signatureURL ? fileKey(signatureURL) : undefined,
         person,
         condition,
         note,
@@ -290,7 +347,7 @@ export function parseSheet(raw: unknown) {
       };
     },
   );
-  return {data: project(rows), folder};
+  return {data: project(rows), folder, legacy};
 }
 export function sheetId(input: string) {
   const id =
@@ -338,7 +395,7 @@ export async function pull(token: string, input: string, previous?: State) {
   await gridSizes(token, id);
   const response = await request(
     token,
-    sheets + '/' + id + '/values:batchGet?ranges=Inventory!A:N',
+    sheets + '/' + id + '/values:batchGet?ranges=Inventory!A:T',
   );
   const incoming = parseSheet(await response.json());
   if (previous) checkHistory(previous, incoming);
@@ -372,6 +429,7 @@ export async function pull(token: string, input: string, previous?: State) {
       files,
       version: before,
       synced: new Date().toISOString(),
+      count: incoming.legacy ? undefined : data.rows.length,
     },
   };
 }

@@ -1,6 +1,8 @@
 import {uid, isObject} from '../model';
 import {
   validateRegister,
+  validDetails,
+  validMedia,
   openLoans,
   conditions,
   type Tool,
@@ -19,6 +21,8 @@ export interface Version extends Tool {
   condition: Inspection['condition'] | '';
   note: string;
   photo: string;
+  extra?: string[];
+  signature?: string;
 }
 export const columns = [
   'Version ID',
@@ -35,6 +39,12 @@ export const columns = [
   'Valid to UTC',
   'Current',
   'Photo folder',
+  'Site',
+  'Last service',
+  'Next inspection',
+  'Cost EUR',
+  'Additional photos',
+  'Signature URL',
 ];
 export function tableRows(
   rows: Version[],
@@ -60,6 +70,16 @@ export function tableRows(
       v.until,
       v.until ? 'FALSE' : 'TRUE',
       folder,
+      v.site ?? '',
+      v.serviced ?? '',
+      v.due ?? '',
+      v.cost ?? '',
+      (v.extra ?? [])
+        .map((k) => 'https://drive.google.com/file/d/' + files[k] + '/view')
+        .join(' '),
+      v.signature
+        ? 'https://drive.google.com/file/d/' + files[v.signature] + '/view'
+        : '',
     ]),
   ];
 }
@@ -84,6 +104,8 @@ function append(
     condition: check?.condition ?? last?.condition ?? '',
     note: check?.note ?? '',
     photo: check?.photo ?? '',
+    extra: check?.extra,
+    signature: check?.signature,
   });
 }
 // Legacy registers have no acquisition date. Begin with the first known event.
@@ -119,6 +141,10 @@ export function evolve(prev: State, next: State) {
       if (!returned?.back) throw Error('Missing return inspection');
       append(rows, tool, 'Return', '', returned.back);
     } else if (
+      prior.site !== tool.site ||
+      prior.serviced !== tool.serviced ||
+      prior.due !== tool.due ||
+      prior.cost !== tool.cost ||
       prior.model !== tool.model ||
       prior.serial !== tool.serial ||
       prior.hold !== tool.hold
@@ -144,6 +170,8 @@ function valid(value: unknown): value is Version {
     photo,
   } = value;
   return (
+    validDetails(value) &&
+    validMedia(value) &&
     typeof id === 'string' &&
     !!id &&
     typeof from === 'string' &&
@@ -178,6 +206,8 @@ export function project(input: unknown) {
         condition: v.condition,
         note: v.note,
         photo: v.photo,
+        extra: v.extra,
+        signature: v.signature,
       };
       if (v.event === 'Issue') {
         if (
@@ -199,6 +229,8 @@ export function project(input: unknown) {
     } else if (
       v.person !== (loan?.worker ?? '') ||
       v.photo ||
+      v.extra ||
+      v.signature ||
       !!prev !== (v.event === 'Edit')
     )
       throw Error();
@@ -206,9 +238,9 @@ export function project(input: unknown) {
   }
   const tools = Array.from(
     last.values(),
-    ({tag, model, serial, hold, until}) => {
+    ({tag, model, serial, hold, until, site, serviced, due, cost}) => {
       if (until) throw Error();
-      return {tag, model, serial, hold};
+      return {tag, model, serial, hold, site, serviced, due, cost};
     },
   );
   return {...validateRegister({tools, loans}), rows};

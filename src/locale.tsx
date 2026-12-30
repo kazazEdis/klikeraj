@@ -49,17 +49,19 @@ export function Languages({children}: {children: React.ReactNode}) {
     const canonical = document.querySelector<HTMLLinkElement>(
       'link[rel="canonical"]',
     );
-    if (canonical) {
-      canonical.href =
-        lang === 'hr' ? 'https://klikeraj.com/hr/' : 'https://klikeraj.com/';
-    }
-    document.title =
-      lang === 'hr'
+    const url = new URL(window.location.href);
+    const equipment =
+      url.pathname.endsWith('/equipment/') || url.hash === '#equipment';
+    url.pathname =
+      (lang === 'hr' ? '/hr/' : '/') + (equipment ? 'equipment/' : '');
+    if (url.hash === '#equipment') url.hash = '';
+    if (canonical) canonical.href = 'https://klikeraj.com' + url.pathname;
+    document.title = equipment
+      ? translate(lang, 'Equipment checkout') + ' | Klikeraj'
+      : lang === 'hr'
         ? 'Besplatni online brojač | Klikeraj'
         : 'Free Online Tally Counter – Multiple Click Counters | Klikeraj';
-    const url = new URL(window.location.href);
     url.searchParams.delete('lang');
-    url.pathname = lang === 'hr' ? '/hr/' : '/';
     window.history.replaceState(null, '', url);
     try {
       localStorage.setItem(storageKey, lang);

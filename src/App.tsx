@@ -269,7 +269,9 @@ export default function App() {
   const b = active(data);
   const item = b.items.find((x) => x.id === id);
   const mode = b.mode || 'Classic';
-  const equipment = window.location.hash === '#equipment';
+  const equipment =
+    window.location.hash === '#equipment' ||
+    location.pathname.endsWith('/equipment/');
   const instrument = dialMode(mode) && b.items.length > 0;
   const dark = data.theme === 'Dark' || (data.theme === 'System' && systemDark);
   const open: Open = (name, c) => {
@@ -582,7 +584,9 @@ export default function App() {
                   onChange={(e) => {
                     const target = e.target.value;
                     if (target === 'Equipment') {
-                      window.location.hash = 'equipment';
+                      window.location.assign(
+                        lang === 'hr' ? '/hr/equipment/' : '/equipment/',
+                      );
                       return;
                     }
                     if (!oneOf(modes, target)) return;

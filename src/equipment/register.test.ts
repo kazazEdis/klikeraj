@@ -1,3 +1,6 @@
+import {reconcile} from './reconcile';
+import {sheetUpdates} from './google';
+import {photoKeys} from './register';
 import {evolve, project, upgrade, tableRows} from './history';
 import {expect, test} from 'vitest';
 import {
@@ -137,4 +140,90 @@ test('returns survive a cloned register without changing previous inspections', 
   const history = evolve(initial, {...initial, ...result});
   expect(project(history).loans[0]).toEqual(returned.loans[0]);
   expect(initial.loans[0].back).toBeUndefined();
+});
+
+test('keeps older 14-column sheets readable', () => {
+  const values = tableRows(upgrade(start), 'folder-000001', {}).map((row) =>
+    row.slice(0, 14),
+  );
+  const result = parseSheet({valueRanges: [{values}]});
+  expect(result.legacy).toBe(true);
+  expect(result.data.tools[0].serial).toBe('00123');
+});
+test('migration rewrites all media links and retains site and service data', () => {
+  const data = handoff(
+    start,
+    tools[0],
+    'Ivan',
+    {...out, extra: ['side'], signature: 'signed'},
+    false,
+  );
+  data.tools = [{...data.tools[0]}, ...data.tools.slice(1)];
+  Object.assign(data.tools[0], {
+    site: 'Zadar',
+    cost: '42.50',
+    serviced: '2026-03-01',
+    due: '2026-05-01',
+  });
+  const rows = upgrade(data);
+  const values = tableRows(rows, 'folder-000001', {
+    'out-photo-1': 'drive-main-001',
+    side: 'drive-side-001',
+    signed: 'drive-sign-001',
+  });
+  const result = parseSheet({valueRanges: [{values}]}).data;
+  expect(result.tools[0]).toMatchObject({
+    site: 'Zadar',
+    cost: '42.50',
+    due: '2026-05-01',
+  });
+  expect(result.loans[0].out).toMatchObject({
+    extra: ['drive-side-001'],
+    signature: 'drive-sign-001',
+  });
+  expect(photoKeys(result)).toHaveLength(3);
+  expect(() => unpack({format: 'equipment-v2', rows, photos: {}})).toThrow();
+});
+test('independent tool edits merge while conflicting custody stays unresolved', () => {
+  const link = {
+    id: 'sheet-00000001',
+    folder: 'folder-0000001',
+    files: {},
+    version: '1',
+    synced: '',
+    count: 2,
+  };
+  const original = {...empty, ...project(upgrade(start)), link};
+  function issue(index: number, person: string) {
+    const event = {
+      ...out,
+      time: new Date(Date.now() + 1000).toISOString(),
+      photo: '',
+    };
+    const changed = handoff(
+      original,
+      original.tools[index],
+      person,
+      event,
+      false,
+    );
+    const rows = evolve(original, {...original, ...changed});
+    return {...original, ...project(rows), dirty: true};
+  }
+  const local = issue(0, 'Ana');
+  const remote = (index: number) => ({
+    data: issue(index, 'Ivan'),
+    link: {...link, count: 3, version: '2'},
+    photos: new Map<string, string>(),
+  });
+  expect(reconcile(local, remote(0)).conflicts).toEqual(['01']);
+  const combined = reconcile(local, remote(1)).merged;
+  expect(combined?.loans.map((l) => l.worker)).toEqual(['Ivan', 'Ana']);
+  if (!combined) throw Error();
+  const updates = sheetUpdates(combined.rows, link.folder, {}, 1000, 3);
+  expect(updates).toMatchObject([
+    {updateCells: {start: {rowIndex: 1, columnIndex: 11}}},
+    {updateCells: {start: {rowIndex: 4, columnIndex: 0}}},
+  ]);
+  expect(sheetUpdates(combined.rows, link.folder, {}, 1000, 4)).toEqual([]);
 });

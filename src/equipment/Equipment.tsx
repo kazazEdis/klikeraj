@@ -1,15 +1,18 @@
+import {Labels, Scanner, Report, Directory} from './Field';
 import {publish, pull, version} from './google';
 import {useEffect, useRef, useState} from 'react';
 import {useLocale} from '../locale';
 import Icon from '../Icon';
 import {localDay} from '../model';
-import {openLoans, type State, type Tool} from './register';
+import {photoKeys, openLoans, type State, type Tool} from './register';
 import {readState, save, type Photos} from './storage';
 import {ToolForm, Inspect, Log} from './Transactions';
 import {Sheets, Files} from './Transfers';
 import './equipment.css';
 
+const actions = ['Scan QR', 'People', 'Shift report', 'QR labels'] as const;
 type Panel =
+  | {title: (typeof actions)[number]; tool?: undefined}
   | {title: 'Add tool' | 'Google Sheets' | 'Import & export'; tool?: undefined}
   | {title: 'History' | 'Edit tool' | 'Check out' | 'Return'; tool: Tool};
 const filters = ['All tools', 'Available', 'Checked out', 'On hold'] as const;
@@ -19,6 +22,17 @@ export default function Equipment() {
   const [data, set] = useState<State>();
   const [filter, choose] = useState<(typeof filters)[number]>('All tools');
   const [search, find] = useState('');
+  const [site, selectSite] = useState('');
+  const [dueOnly, limitDue] = useState(false);
+  const [install, offer] = useState<Event & {prompt?: () => Promise<void>}>();
+  useEffect(() => {
+    function capture(e: Event) {
+      e.preventDefault();
+      offer(e);
+    }
+    window.addEventListener('beforeinstallprompt', capture);
+    return () => window.removeEventListener('beforeinstallprompt', capture);
+  }, []);
   const [panel, show] = useState<Panel>();
   const [busy, wait] = useState(false);
   const [error, fail] = useState('');
@@ -36,7 +50,27 @@ export default function Equipment() {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     readState()
-      .then(set)
+      .then((value) => {
+        set(value);
+        if (location.hash.startsWith('#tag=')) {
+          try {
+            const tag = decodeURIComponent(location.hash.slice(5));
+            find(tag);
+            const tool = value.tools.find((x) => x.tag === tag);
+            if (tool)
+              show({
+                title: openLoans(value).has(tag)
+                  ? 'Return'
+                  : tool.hold
+                    ? 'History'
+                    : 'Check out',
+                tool,
+              });
+          } catch {
+            find('');
+          }
+        }
+      })
       .catch(() => fail('Cannot open equipment storage on this device.'));
   }, []);
   useEffect(() => {
@@ -75,7 +109,10 @@ export default function Equipment() {
         setSyncError('');
       } catch (e) {
         const reason = e instanceof Error ? e.message : '';
-        if (reason === '401') setToken('');
+        if (reason === '401') {
+          setToken('');
+          show({title: 'Google Sheets'});
+        }
         setSyncError(
           reason === 'Conflict'
             ? 'The sheet changed. Back up your work and load the latest sheet.'
@@ -129,15 +166,28 @@ export default function Equipment() {
     close();
     choose('All tools');
     find('');
+    selectSite('');
+    limitDue(false);
   }
   const props = {data, commit, run};
   const open = openLoans(data);
   const status = (tool: Tool) =>
     open.has(tool.tag) ? 'Checked out' : tool.hold ? 'On hold' : 'Available';
+  const sites = [...new Set(data.tools.map((x) => x.site).filter(Boolean))];
+  const today = localDay();
+  const due = (x: Tool) => !!x.due && x.due <= today;
+  const pending = data.dirty
+    ? (data.rows?.length ?? 0) - (data.link?.count ?? 0)
+    : 0;
+  const mediaPending = data.link
+    ? photoKeys(data).filter((key) => !data.link?.files[key]).length
+    : 0;
   const tools = data.tools.filter(
     (x) =>
+      (!site || site === x.site) &&
+      (!dueOnly || due(x)) &&
       (filter === 'All tools' || status(x) === filter) &&
-      [x.tag, x.model, x.serial, open.get(x.tag)?.worker]
+      [x.tag, x.model, x.serial, x.site, open.get(x.tag)?.worker]
         .join(' ')
         .toLocaleLowerCase(lang)
         .includes(search.trim().toLocaleLowerCase(lang)),
@@ -148,7 +198,7 @@ export default function Equipment() {
     <div className="equipment">
       <div className="eq-heading">
         <div>
-          <a href={window.location.pathname}>← {t('Counters')}</a>
+          <a href={lang === 'hr' ? '/hr/' : '/'}>← {t('Counters')}</a>
           <h1>{t('Equipment checkout')}</h1>
           <small role="status">
             {t('Saved on this device')}
@@ -163,7 +213,15 @@ export default function Equipment() {
                         ? 'Sign in to resume sync'
                         : syncError || 'Auto-sync on',
                 )}
-            {data.link && data.dirty ? ' · ' + t('Sheet update pending') : ''}
+            {data.link && data.dirty
+              ? ' · ' +
+                t('Sheet update pending') +
+                ' (' +
+                Math.max(1, pending) +
+                ')'
+              : ''}
+            {mediaPending > 0 &&
+              ' · ' + t('Pending images') + ' (' + mediaPending + ')'}
           </small>
         </div>
         <div className="eq-buttons">
@@ -202,6 +260,29 @@ export default function Equipment() {
           {t('Open spreadsheet')} ↗
         </a>
       )}
+      <div className="field-actions">
+        {actions.map((title, i) => (
+          <button
+            key={title}
+            className={i === 0 ? 'scan' : ''}
+            disabled={syncing || (title === 'QR labels' && !data.tools.length)}
+            onClick={() => show({title})}
+          >
+            <Icon name={(['focus', 'list', 'log', 'grid'] as const)[i]} />
+            {t(title)}
+          </button>
+        ))}
+      </div>
+      {install && (
+        <button
+          onClick={() => {
+            void install.prompt?.();
+            offer(undefined);
+          }}
+        >
+          {t('Install app')}
+        </button>
+      )}
       <div className="eq-filters">
         {filters.map((f) => (
           <button key={f} aria-pressed={f === filter} onClick={() => choose(f)}>
@@ -233,6 +314,25 @@ export default function Equipment() {
         </div>
       ) : (
         <>
+          <div className="row field-filter">
+            {sites.length > 0 && (
+              <select
+                aria-label={t('Site')}
+                value={site}
+                onChange={(e) => selectSite(e.target.value)}
+              >
+                <option value="">{t('All sites')}</option>
+                {sites.map((s) => (
+                  <option key={s}>{s}</option>
+                ))}
+              </select>
+            )}
+            {data.tools.some(due) && (
+              <button aria-pressed={dueOnly} onClick={() => limitDue(!dueOnly)}>
+                {t('Inspection due')} · {data.tools.filter(due).length}
+              </button>
+            )}
+          </div>
           <label className="eq-search">
             <Icon name="search" />
             <input
@@ -265,6 +365,12 @@ export default function Equipment() {
                     <span>#{x.tag}</span>
                     <div>
                       <b>{x.model}</b>
+                      {x.site && <small>{x.site}</small>}
+                      {due(x) && (
+                        <small className="danger">
+                          {t('Inspection due')} · {x.due}
+                        </small>
+                      )}
                       <small>{x.serial || t('No serial number')}</small>
                     </div>
                   </button>
@@ -330,6 +436,39 @@ export default function Equipment() {
               </strong>
             )}
             <fieldset disabled={busy}>
+              {panel.title === 'Scan QR' && (
+                <Scanner
+                  select={(tag) => {
+                    const tool = data.tools.find(
+                      (x) => x.tag.toUpperCase() === tag.toUpperCase(),
+                    );
+                    if (!tool) return false;
+                    show({
+                      title: open.has(tool.tag)
+                        ? 'Return'
+                        : tool.hold
+                          ? 'History'
+                          : 'Check out',
+                      tool,
+                    });
+                    return true;
+                  }}
+                />
+              )}
+              {panel.title === 'Shift report' && <Report data={data} />}
+              {panel.title === 'People' && (
+                <Directory
+                  data={data}
+                  find={(n) => {
+                    selectSite('');
+                    limitDue(false);
+                    choose('Checked out');
+                    find(n);
+                    close();
+                  }}
+                />
+              )}
+              {panel.title === 'QR labels' && <Labels tools={data.tools} />}
               {(panel.title === 'Add tool' || panel.title === 'Edit tool') && (
                 <ToolForm {...props} tool={tool} />
               )}

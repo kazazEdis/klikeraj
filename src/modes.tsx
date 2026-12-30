@@ -401,7 +401,7 @@ export function Summary({b, edit}: {b: Board; edit: Edit}) {
         <strong>
           {t('Stock total')} · {b.items.reduce((s, c) => s + c.value, 0)}
         </strong>
-        <a href="#equipment">{t('Equipment checkout')} ↗</a>
+        <a href="/equipment/">{t('Equipment checkout')} ↗</a>
       </div>
     );
   }

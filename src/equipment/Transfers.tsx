@@ -1,3 +1,4 @@
+import {Recovery, Merge} from './Recovery';
 import {useEffect, useState} from 'react';
 import {useLocale} from '../locale';
 import {csv, download} from '../model';
@@ -9,7 +10,11 @@ import type {Actions} from './Transactions';
 export function Files({data, run, commit}: Actions) {
   const {t} = useLocale();
   const [preview, set] = useState<Tool[]>([]);
-  const rows = rowsFor(data, (key) => key + '.jpg');
+  const rows = rowsFor(data, (key) =>
+    data.link?.files[key]
+      ? 'https://drive.google.com/file/d/' + data.link.files[key] + '/view'
+      : key + '.jpg',
+  );
   return (
     <>
       <h3>{t('Import tools')}</h3>
@@ -58,6 +63,7 @@ export function Files({data, run, commit}: Actions) {
         </>
       )}
       <h3>{t('Export')}</h3>
+      <Recovery {...{data, run, commit}} />
       <div className="options">
         <button onClick={() => download('tools.csv', csv(rows[0]), 'text/csv')}>
           {t('Tool status')} · CSV
@@ -182,7 +188,7 @@ export function Sheets({
               className="primary"
               onClick={() =>
                 run(async () => {
-                  setToken(await signIn(client));
+                  setToken(await signIn(client, !!data.link));
                 }, 'Sign-in failed or cancelled. Allow pop-ups and try again.')
               }
             >
@@ -211,6 +217,7 @@ export function Sheets({
               data.link ? 'Update linked sheet' : 'Create private spreadsheet',
             )}
           </button>
+          <Merge {...{data, run, commit, token}} />
           <form
             onSubmit={(e) => {
               e.preventDefault();

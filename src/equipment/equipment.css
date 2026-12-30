@@ -291,3 +291,178 @@
     min-height: 44px;
   }
 }
+.field-actions {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-top: 12px;
+}
+.field-actions button {
+  background: var(--paper);
+  border: 1px solid var(--line);
+}
+.field-actions .scan {
+  background: var(--accent);
+  color: #171717;
+  border-color: transparent;
+}
+.field-filter select {
+  max-width: 230px;
+}
+.field-filter button {
+  color: var(--danger);
+  border: 1px solid currentColor;
+}
+.field-filter button[aria-pressed='true'] {
+  background: var(--danger);
+  color: var(--paper);
+}
+.equipment video,
+.equipment canvas {
+  width: 100%;
+  border-radius: 14px;
+  background: white;
+}
+.equipment canvas {
+  touch-action: none;
+  border: 1px solid var(--line);
+}
+.equipment details {
+  min-width: 0;
+}
+.equipment summary {
+  cursor: pointer;
+  font-weight: 600;
+  padding: 10px 0;
+}
+.equipment details label {
+  margin: 8px 0;
+}
+.labels {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.labels > div,
+.report {
+  display: grid;
+  gap: 6px;
+}
+.labels > div {
+  border: 1px dashed var(--line);
+  text-align: center;
+  padding: 6px;
+  break-inside: avoid;
+}
+.labels img {
+  background: white;
+}
+.equipment .inspect-photo {
+  padding: 0;
+}
+.equipment .zoom {
+  width: min(96vw, 1100px);
+}
+.zoom > div {
+  overflow: auto;
+  max-height: 76dvh;
+}
+.equipment .zoom img {
+  width: auto;
+  max-height: none;
+  max-width: none;
+}
+@media (max-width: 680px) {
+  .field-actions {
+    position: fixed;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    z-index: 3;
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    background: var(--paper);
+    padding: 6px 6px calc(6px + env(safe-area-inset-bottom));
+    border-top: 1px solid var(--line);
+  }
+  .field-actions button {
+    flex-direction: column;
+    gap: 4px;
+    padding: 5px 2px;
+    font-size: 12px;
+    line-height: 1.15;
+    border: 0;
+  }
+  .equipment {
+    padding-bottom: 90px;
+  }
+  .field-filter select {
+    max-width: 48%;
+  }
+}
+@media print {
+  body:has(.equipment dialog[open])
+    :is(
+      header,
+      footer,
+      .equipment > :not(dialog),
+      dialog button,
+      dialog label,
+      dialog a,
+      dialog section > .row
+    ) {
+    display: none !important;
+  }
+  .equipment dialog[open],
+  .equipment fieldset,
+  .equipment section {
+    display: block;
+    position: static;
+    overflow: visible;
+    width: 100%;
+    height: auto;
+    max-height: none;
+    padding: 0;
+    color: black;
+    background: white;
+  }
+  .equipment dialog::backdrop {
+    display: none;
+  }
+  .labels {
+    grid-template-columns: repeat(3, 1fr);
+  }
+  .labels img {
+    height: 36mm;
+  }
+  .report .loan {
+    break-inside: avoid;
+  }
+  .report .inspect-photo {
+    display: block !important;
+  }
+  .report .inspect-photo img {
+    width: 42mm;
+    height: 14mm;
+  }
+}
+.eq-name span {
+  min-width: 55px;
+  max-width: 40%;
+  font-size: 13px;
+}
+.eq-name > div {
+  min-width: 0;
+}
+.eq-name small.danger {
+  font-size: 12px;
+}
+.equipment details p {
+  font-size: 14px;
+  margin-bottom: 8px;
+}
+@media print {
+  .equipment:has(dialog[open]) {
+    padding-bottom: 0;
+  }
+}

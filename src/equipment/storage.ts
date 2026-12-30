@@ -29,11 +29,29 @@ export async function save(
   const rows = evolve(previous, next);
   const stored = {rows, revision: uid(), dirty: next.dirty, link: next.link};
   const updated = {...stored, ...project(rows)};
-  const keep = new Set(photoKeys(next));
+  const keep = new Set(photoKeys(updated));
+  const history = await snapshots();
+  const dropped: Snapshot[] = [];
+  if (
+    previous.rows?.length &&
+    (next.rows !== previous.rows || previous.rows.length !== rows.length)
+  ) {
+    history.unshift({time: Date.now(), rows: previous.rows});
+    dropped.push(...history.splice(10));
+  }
+  for (const item of history)
+    for (const row of item.rows) {
+      for (const key of [row.photo, ...(row.extra ?? []), row.signature])
+        if (key) keep.add(key);
+    }
   await store('readwrite', async (db) => {
     const current = await promisifyRequest<State | undefined>(db.get('state'));
     if ((current?.revision ?? '') !== previous.revision) throw Error('Stale');
-    for (const key of photoKeys(previous)) {
+    db.put(history, 'history');
+    for (const key of [
+      ...photoKeys(previous),
+      ...dropped.flatMap((item) => photoKeys(project(item.rows))),
+    ]) {
       if (!keep.has(key)) db.delete('photo/' + key);
     }
     for (const [key, data] of photos) db.put(data, 'photo/' + key);
@@ -99,4 +117,20 @@ export function unpack(raw: unknown) {
     photos.set(key, jpeg);
   }
   return {data, photos};
+}
+
+interface Snapshot {
+  time: number;
+  rows: Version[];
+}
+export async function snapshots() {
+  return (await get<Snapshot[]>('history', store)) ?? [];
+}
+export async function recovery(index: number) {
+  const item = (await snapshots())[index];
+  if (!item) throw Error();
+  const data = project(item.rows);
+  for (const key of photoKeys(data))
+    if (!validPhoto(await readPhoto(key))) throw Error();
+  return data;
 }
