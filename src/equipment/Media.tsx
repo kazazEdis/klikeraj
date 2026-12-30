@@ -1,12 +1,15 @@
-import {useEffect, useRef, useState} from 'react';
+import {createContext, useContext, useEffect, useRef, useState} from 'react';
 import {useLocale} from '../locale';
 import {readPhoto} from './storage';
 
+export const TeamMode = createContext(false);
 export function Photo({id, label}: {id: string; label: string}) {
   const {t} = useLocale();
+  const shared = useContext(TeamMode);
   const [src, set] = useState<string>();
   const [zoom, enlarge] = useState(false);
   useEffect(() => {
+    if (shared) return;
     let active = true;
     readPhoto(id)
       .then((url) => {
@@ -16,7 +19,19 @@ export function Photo({id, label}: {id: string; label: string}) {
     return () => {
       active = false;
     };
-  }, [id]);
+  }, [id, shared]);
+  if (shared)
+    return (
+      <a
+        rel="noreferrer"
+        target="_blank"
+        href={
+          'https://drive.google.com/file/d/' + encodeURIComponent(id) + '/view'
+        }
+      >
+        {label} · {t('Open in Drive')} ↗
+      </a>
+    );
   if (!src)
     return <small>{t(src === '' ? 'Photo unavailable' : 'Loading…')}</small>;
   return (

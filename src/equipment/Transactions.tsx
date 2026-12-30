@@ -1,6 +1,6 @@
-import {Photo, Signature} from './Media';
+import {Photo, Signature, TeamMode} from './Media';
 import {people} from './directory';
-import {useEffect, useState} from 'react';
+import {useContext, useEffect, useState} from 'react';
 import {useLocale} from '../locale';
 import Icon from '../Icon';
 import {uid} from '../model';
@@ -173,12 +173,14 @@ export function Inspect({tool, data, commit, run}: Actions & {tool: Tool}) {
   const [condition, choose] = useState<Condition>('Good');
   const [images, setImages] = useState<string[]>([]);
   const [signature, sign] = useState('');
+  const shared = useContext(TeamMode);
   const [directory, setDirectory] = useState<string[]>([]);
   useEffect(() => {
+    if (shared) return;
     people()
       .then(setDirectory)
       .catch(() => {});
-  }, []);
+  }, [shared]);
   const [busy, wait] = useState(false);
   const [error, fail] = useState('');
   const [worker, setWorker] = useState(loan?.worker ?? '');

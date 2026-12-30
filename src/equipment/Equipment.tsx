@@ -1,3 +1,5 @@
+import Team from './Team';
+import {AccessPanel} from './AccessPanel';
 import {Labels, Scanner, Report, Directory} from './Field';
 import {publish, pull, version} from './google';
 import {useEffect, useRef, useState} from 'react';
@@ -13,11 +15,17 @@ import './equipment.css';
 const actions = ['Scan QR', 'People', 'Shift report', 'QR labels'] as const;
 type Panel =
   | {title: (typeof actions)[number]; tool?: undefined}
-  | {title: 'Add tool' | 'Google Sheets' | 'Import & export'; tool?: undefined}
+  | {
+      title: 'Share' | 'Add tool' | 'Google Sheets' | 'Import & export';
+      tool?: undefined;
+    }
   | {title: 'History' | 'Edit tool' | 'Check out' | 'Return'; tool: Tool};
 const filters = ['All tools', 'Available', 'Checked out', 'On hold'] as const;
 
 export default function Equipment() {
+  return location.hash.startsWith('#team=') ? <Team /> : <PersonalEquipment />;
+}
+function PersonalEquipment() {
   const {t, lang} = useLocale();
   const [data, set] = useState<State>();
   const [filter, choose] = useState<(typeof filters)[number]>('All tools');
@@ -148,11 +156,13 @@ export default function Equipment() {
       .catch((e) => {
         if (e?.message === '401') setToken('');
         fail(
-          e?.message === 'Stale'
-            ? 'This register changed in another tab. Reload before editing.'
-            : e?.message === 'Conflict'
-              ? 'The sheet changed. Back up your work and load the latest sheet.'
-              : failure,
+          e?.message === 'Owner only'
+            ? 'Only the owner can load a personal copy. Use your employee link.'
+            : e?.message === 'Stale'
+              ? 'This register changed in another tab. Reload before editing.'
+              : e?.message === 'Conflict'
+                ? 'The sheet changed. Back up your work and load the latest sheet.'
+                : failure,
         );
       })
       .finally(() => wait(false));
@@ -225,6 +235,10 @@ export default function Equipment() {
           </small>
         </div>
         <div className="eq-buttons">
+          <button disabled={syncing} onClick={() => show({title: 'Share'})}>
+            <Icon name="share" />
+            {t('Share')}
+          </button>
           <button
             disabled={syncing}
             onClick={() => show({title: 'Import & export'})}
@@ -484,6 +498,24 @@ export default function Equipment() {
                 />
               )}
               {panel.title === 'Import & export' && <Files {...props} />}
+              {panel.title === 'Share' &&
+                (data.link && token ? (
+                  <AccessPanel link={data.link} token={token} run={run} />
+                ) : (
+                  <>
+                    <p>
+                      {t(
+                        'Connect your register to Google Sheets, then open Share to manage employee access.',
+                      )}
+                    </p>
+                    <button
+                      className="primary"
+                      onClick={() => show({title: 'Google Sheets'})}
+                    >
+                      {t('Google Sheets')}
+                    </button>
+                  </>
+                ))}
               {panel.title === 'Google Sheets' && (
                 <Sheets {...props} token={token} setToken={setToken} />
               )}

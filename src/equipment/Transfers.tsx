@@ -4,7 +4,15 @@ import {useLocale} from '../locale';
 import {csv, download} from '../model';
 import {parseTools, rowsFor, validateRegister, type Tool} from './register';
 import {backup, unpack} from './storage';
-import {checkVersion, loadGoogle, publish, pull, signIn} from './google';
+import {
+  client,
+  configured,
+  checkVersion,
+  loadGoogle,
+  publish,
+  pull,
+  signIn,
+} from './google';
 import type {Actions} from './Transactions';
 
 export function Files({data, run, commit}: Actions) {
@@ -112,8 +120,6 @@ export function Files({data, run, commit}: Actions) {
     </>
   );
 }
-const client: string = import.meta.env.VITE_GOOGLE_CLIENT_ID?.trim() ?? '';
-const configured = /^\d+[\w-]*\.apps\.googleusercontent\.com$/.test(client);
 export function Sheets({
   data,
   run,

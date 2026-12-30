@@ -1,0 +1,351 @@
+import {useEffect, useRef, useState} from 'react';
+import {useLocale} from '../locale';
+import Icon from '../Icon';
+import {inspectResource, teamLink, type Resources} from './access';
+import {
+  client,
+  configured,
+  loadGoogle,
+  signIn,
+  publish,
+  pull,
+  version,
+} from './google';
+import {openLoans, type State, type Tool} from './register';
+import {evolve, project} from './history';
+import {TeamMode} from './Media';
+import {Scanner} from './Field';
+import {Inspect} from './Transactions';
+import {pickerEnabled, selectResource} from './picker';
+import type {Photos} from './storage';
+
+async function verify(token: string, link: Resources) {
+  await Promise.all([
+    inspectResource(token, link.id, 'id'),
+    inspectResource(token, link.folder, 'folder'),
+  ]);
+}
+
+async function openTeam(token: string, link: Resources) {
+  const incoming = await pull(token, link.id, undefined, link.folder);
+  return {...incoming.data, link: incoming.link, dirty: false, revision: ''};
+}
+
+export default function Team() {
+  const {t} = useLocale();
+  const [resources] = useState(() => {
+    try {
+      return teamLink(location.hash);
+    } catch {
+      return null;
+    }
+  });
+  const [ready, setReady] = useState(false);
+  const [busy, wait] = useState(false);
+  const [error, fail] = useState('');
+  const [token, setToken] = useState('');
+  const [need, pick] = useState<keyof Resources>();
+  const [data, set] = useState<State>();
+  const [tool, choose] = useState<Tool>();
+  const [scan, scanning] = useState(false);
+  const [query, find] = useState('');
+  const [notice, notify] = useState('');
+  const dialog = useRef<HTMLDialogElement>(null);
+  const generation = useRef(0);
+
+  function close() {
+    choose(undefined);
+    scanning(false);
+    fail('');
+  }
+  function lock(reason: string) {
+    generation.current++;
+    setToken('');
+    set(undefined);
+    find('');
+    notify('');
+    pick(undefined);
+    wait(false);
+    close();
+    fail(reason);
+  }
+  useEffect(() => {
+    if (!resources || !configured) return;
+    loadGoogle()
+      .then(() => setReady(true))
+      .catch(() => fail('Could not load Google. Check your connection.'));
+    const offline = () => lock('Offline. Sign in again to check access.');
+    const leave = () => lock('');
+    window.addEventListener('offline', offline);
+    window.addEventListener('pagehide', leave);
+    return () => {
+      generation.current++;
+      window.removeEventListener('offline', offline);
+      window.removeEventListener('pagehide', leave);
+    };
+  }, [resources]);
+  useEffect(() => {
+    if (tool || scan) dialog.current?.showModal();
+  }, [tool, scan]);
+
+  // Shared registers never enter the personal IndexedDB or its recovery points.
+  useEffect(() => {
+    if (!token || !data?.link || !resources || busy) return;
+    const link = data.link;
+    let live = true;
+    async function check() {
+      try {
+        await verify(token, link);
+        const changed = (await version(token, link.id)) !== link.version;
+        if (!live || !changed) return;
+        const next = await openTeam(token, link);
+        if (live) {
+          close();
+          set(next);
+          notify('Register updated. Check the latest handoff.');
+        }
+      } catch {
+        if (live)
+          lock('Access unavailable. Sign in again or contact the owner.');
+      }
+    }
+    const timer = setInterval(check, 20000);
+    window.addEventListener('focus', check);
+    return () => {
+      live = false;
+      clearInterval(timer);
+      window.removeEventListener('focus', check);
+    };
+  }, [token, data, resources, busy]);
+
+  function run(
+    action: () => Promise<void>,
+    failure = 'Could not save this handoff. Check your connection.',
+  ) {
+    const id = generation.current;
+    wait(true);
+    fail('');
+    notify('');
+    action()
+      .catch((e) => {
+        if (id !== generation.current) return;
+        if (['401', '403', '404', 'Conflict'].includes(e?.message))
+          lock(
+            e.message === 'Conflict'
+              ? 'Register changed. Sign in again and check the latest handoff.'
+              : 'Access unavailable. Sign in again or contact the owner.',
+          );
+        else fail(failure);
+      })
+      .finally(() => {
+        if (id === generation.current) wait(false);
+      });
+  }
+
+  async function connect() {
+    if (!resources) return;
+    const id = generation.current;
+    const access = token || (await signIn(client));
+    if (id !== generation.current) return;
+    setToken(access);
+    if (need) await selectResource(access, resources[need], need === 'folder');
+    for (const key of ['id', 'folder'] as const) {
+      try {
+        await inspectResource(access, resources[key], key);
+      } catch (e) {
+        if (id !== generation.current) return;
+        if (e instanceof Error && ['403', '404'].includes(e.message)) {
+          if (!pickerEnabled) {
+            lock(
+              'Check your invitation and account. Google Picker is unavailable on this site.',
+            );
+            return;
+          }
+          if (need !== key) {
+            pick(key);
+            return;
+          }
+        }
+        throw e;
+      }
+    }
+    const view = await openTeam(access, resources);
+    if (id === generation.current) {
+      pick(undefined);
+      set(view);
+    }
+  }
+
+  if (!resources || !configured)
+    return (
+      <p role="alert">
+        {t('Invalid invitation or Google sign-in unavailable.')}
+      </p>
+    );
+  if (!data?.link || !token)
+    return (
+      <div className="eq-empty team-start">
+        <Icon name="box" size={40} />
+        <h1>{t('Employee access')}</h1>
+        <p>
+          {t(
+            'Use the Google account invited by the owner. This register requires an internet connection.',
+          )}
+        </p>
+        <button
+          className="primary"
+          disabled={!ready || busy}
+          onClick={() =>
+            run(
+              connect,
+              'Could not open the invitation. Check your account and permissions.',
+            )
+          }
+        >
+          {t(
+            need === 'folder'
+              ? 'Select photo folder'
+              : need === 'id'
+                ? 'Select shared spreadsheet'
+                : 'Sign in with Google',
+          )}
+        </button>
+        {busy && <p role="status">{t('Working…')}</p>}
+        {error && <p role="alert">{t(error)}</p>}
+        {token && (
+          <button disabled={busy} onClick={() => lock('')}>
+            {t('End Google session')}
+          </button>
+        )}
+      </div>
+    );
+
+  const current = data;
+  const linked = data.link;
+  async function commit(next: State, photos: Photos = new Map()) {
+    const id = generation.current;
+    await verify(token, linked);
+    if (id !== generation.current) return;
+    const rows = evolve(current, next);
+    const saved = await publish(token, {...current, ...project(rows)}, photos);
+    if (id !== generation.current) return;
+    // Refresh from the sheet so new images use Drive IDs and no JPEGs remain in state.
+    let updated;
+    try {
+      updated = await openTeam(token, saved);
+    } catch {
+      if (id === generation.current)
+        lock('Handoff saved. Sign in again to refresh the register.');
+      return;
+    }
+    if (id === generation.current) {
+      set(updated);
+      close();
+      notify('Handoff saved');
+    }
+  }
+  const open = openLoans(data);
+  const tools = data.tools.filter((x) =>
+    [x.tag, x.model, x.serial, x.site, open.get(x.tag)?.worker]
+      .join(' ')
+      .toLowerCase()
+      .includes(query.trim().toLowerCase()),
+  );
+  return (
+    <TeamMode.Provider value={true}>
+      <div className="equipment">
+        <div className="eq-heading">
+          <div>
+            <small>{t('Employee access')}</small>
+            <h1>{t('Equipment checkout')}</h1>
+          </div>
+          <div className="eq-buttons">
+            <button onClick={() => lock('')}>{t('End Google session')}</button>
+            <button className="primary" onClick={() => scanning(true)}>
+              <Icon name="focus" />
+              {t('Scan QR')}
+            </button>
+          </div>
+        </div>
+        {notice && <p role="status">{t(notice)}</p>}
+        <label className="eq-search">
+          <Icon name="search" />
+          <input
+            type="search"
+            aria-label={t('Search equipment')}
+            placeholder={t('Tag, model, serial or worker')}
+            value={query}
+            onChange={(e) => find(e.target.value)}
+          />
+        </label>
+        <div className="eq-list">
+          {!tools.length && <p>{t('No matching tools.')}</p>}
+          {tools.map((x) => {
+            const loan = open.get(x.tag);
+            return (
+              <div key={x.tag} className="eq-row team-tool">
+                <div className="eq-name">
+                  <b>
+                    #{x.tag} · {x.model}
+                  </b>
+                  <small>
+                    {[x.serial, x.site].filter(Boolean).join(' · ')}
+                  </small>
+                </div>
+                <div className="eq-status">
+                  <b>
+                    {loan ? loan.worker : t(x.hold ? 'On hold' : 'Available')}
+                  </b>
+                </div>
+                <button
+                  className={loan ? 'eq-return' : 'eq-issue'}
+                  disabled={x.hold && !loan}
+                  onClick={() => choose(x)}
+                >
+                  {t(loan ? 'Return' : x.hold ? 'On hold' : 'Check out')}
+                </button>
+              </div>
+            );
+          })}
+        </div>
+        {(tool || scan) && (
+          <dialog
+            ref={dialog}
+            onCancel={(e) => (busy ? e.preventDefault() : close())}
+            aria-label={t('Equipment checkout')}
+          >
+            <section>
+              <div className="row">
+                <h2>
+                  {tool ? '#' + tool.tag + ' · ' + tool.model : t('Scan QR')}
+                </h2>
+                <button disabled={busy} aria-label={t('Close')} onClick={close}>
+                  <Icon name="close" />
+                </button>
+              </div>
+              <fieldset disabled={busy}>
+                {tool ? (
+                  <Inspect {...{tool, data, commit, run}} />
+                ) : (
+                  <Scanner
+                    select={(tag) => {
+                      const x = data.tools.find(
+                        (y) => y.tag === tag && !y.hold,
+                      );
+                      if (!x) return false;
+                      choose(x);
+                      scanning(false);
+                      return true;
+                    }}
+                  />
+                )}
+              </fieldset>
+              {busy && <p role="status">{t('Working…')}</p>}
+              {error && <p role="alert">{t(error)}</p>}
+            </section>
+          </dialog>
+        )}
+      </div>
+    </TeamMode.Provider>
+  );
+}

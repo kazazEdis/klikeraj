@@ -1,3 +1,5 @@
+import {fileId, sheetId, requireOwner} from './access';
+export {sheetId} from './access';
 import {get, set} from 'idb-keyval';
 import {isObject, uid} from '../model';
 import {photoKeys, type State, type Link} from './register';
@@ -7,7 +9,12 @@ import {readPhoto, validPhoto, type Photos} from './storage';
 const drive = 'https://www.googleapis.com/drive/v3/files/';
 const sheets = 'https://sheets.googleapis.com/v4/spreadsheets';
 const scope = 'https://www.googleapis.com/auth/drive.file';
-const fileId = /^[\w-]{10,150}$/;
+export const client: string =
+  import.meta.env.VITE_GOOGLE_CLIENT_ID?.trim() ?? '';
+export const configured = /^\d+[\w-]*\.apps\.googleusercontent\.com$/.test(
+  client,
+);
+
 let loading: Promise<void> | undefined;
 export function loadGoogle() {
   if (loading) return loading;
@@ -75,11 +82,16 @@ async function cacheKey(sheet: string, jpeg: string) {
     'equipment/' + sheet + '/' + Array.from(new Uint8Array(bytes)).join('-')
   );
 }
-async function upload(token: string, sheet: string, key: string) {
-  const data = await readPhoto(key);
+async function upload(
+  token: string,
+  sheet: string,
+  key: string,
+  transient?: Photos,
+) {
+  const data = transient ? transient.get(key) : await readPhoto(key);
   if (!validPhoto(data)) throw Error();
-  const cache = await cacheKey(sheet, data);
-  const existing = await get<string>(cache);
+  const cache = transient ? '' : await cacheKey(sheet, data);
+  const existing = transient ? undefined : await get<string>(cache);
   if (existing && fileId.test(existing)) return existing;
   const boundary = 'klikeraj' + uid();
   const jpeg = Uint8Array.from(atob(data.split(',')[1]), (x) =>
@@ -110,7 +122,7 @@ async function upload(token: string, sheet: string, key: string) {
     )
   ).json();
   if (typeof id !== 'string' || !fileId.test(id)) throw Error();
-  await set(cache, id);
+  if (!transient) await set(cache, id);
   return id;
 }
 const tabs = ['Inventory'];
@@ -144,7 +156,12 @@ async function gridSizes(token: string, id: string) {
 export async function checkVersion(token: string, link: Link) {
   if ((await version(token, link.id)) !== link.version) throw Error('Conflict');
 }
-export async function publish(token: string, data: State): Promise<Link> {
+export async function publish(
+  token: string,
+  data: State,
+  transient?: Photos,
+): Promise<Link> {
+  if (data.link && !transient) await requireOwner(token, data.link);
   let id = data.link?.id;
   let folder = data.link?.folder;
   if (!folder) {
@@ -178,7 +195,8 @@ export async function publish(token: string, data: State): Promise<Link> {
   const sizes = await gridSizes(token, id);
   const files: Record<string, string> = Object.create(null);
   for (const key of photoKeys(data)) {
-    files[key] = data.link?.files[key] ?? (await upload(token, folder, key));
+    files[key] =
+      data.link?.files[key] ?? (await upload(token, folder, key, transient));
   }
   const history = data.rows ?? upgrade(data);
   const requests = sheetUpdates(
@@ -349,15 +367,6 @@ export function parseSheet(raw: unknown) {
   );
   return {data: project(rows), folder, legacy};
 }
-export function sheetId(input: string) {
-  const id =
-    input
-      .trim()
-      .match(/^https:\/\/docs\.google\.com\/spreadsheets\/d\/([\w-]+)/)?.[1] ??
-    input.trim();
-  if (!fileId.test(id)) throw Error();
-  return id;
-}
 // Automatic pulls may extend the history and close a current interval.
 // Changing any previously recorded handoff requires an explicit restore.
 export function checkHistory(
@@ -389,7 +398,12 @@ export function checkHistory(
       throw Error('Conflict');
   }
 }
-export async function pull(token: string, input: string, previous?: State) {
+export async function pull(
+  token: string,
+  input: string,
+  previous?: State,
+  teamFolder?: string,
+) {
   const id = sheetId(input);
   const before = await version(token, id);
   await gridSizes(token, id);
@@ -400,10 +414,13 @@ export async function pull(token: string, input: string, previous?: State) {
   const incoming = parseSheet(await response.json());
   if (previous) checkHistory(previous, incoming);
   const {data, folder} = incoming;
+  if (!teamFolder) await requireOwner(token, {id, folder});
+  if (teamFolder && folder !== teamFolder) throw Error('Folder mismatch');
   const photos: Photos = new Map();
   const files: Record<string, string> = Object.create(null);
   for (const key of photoKeys(data)) {
     files[key] = key;
+    if (teamFolder) continue;
     if (previous?.link?.files[key] === key && validPhoto(await readPhoto(key)))
       continue;
     const file = await request(token, drive + key + '?alt=media');
