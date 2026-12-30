@@ -171,7 +171,7 @@ function PersonalEquipment() {
   }
   useEffect(() => {
     if (!token || !data?.link || panel || busy) return;
-    return pollWhileVisible(() => refresh(true), 30000, 600);
+    return pollWhileVisible(() => refresh(true), 600);
   }, [data, token, panel, busy]);
   useEffect(() => {
     // Revalidate the saved link when a new Google session starts in Settings.

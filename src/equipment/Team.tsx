@@ -144,7 +144,7 @@ export default function Team() {
           lock('Access unavailable. Sign in again or contact the owner.');
       }
     }
-    const stop = pollWhileVisible(check, 20000);
+    const stop = pollWhileVisible(check);
     return () => {
       live = false;
       stop();
