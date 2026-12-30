@@ -1,3 +1,4 @@
+import {pollWhileVisible} from './polling';
 import {SyncStatus, useSheetCheck, changedTool} from './SyncStatus';
 import {useEffect, useRef, useState} from 'react';
 import {useLocale} from '../locale';
@@ -125,8 +126,9 @@ export default function Team() {
     async function check() {
       try {
         await verify(token, link);
+        if (!live || document.hidden) return;
         const changed = (await version(token, link.id)) !== link.version;
-        if (!live || tool) return;
+        if (!live || document.hidden || tool) return;
         if (!changed) {
           sheet.checked();
           return;
@@ -142,12 +144,10 @@ export default function Team() {
           lock('Access unavailable. Sign in again or contact the owner.');
       }
     }
-    const timer = setInterval(check, 20000);
-    window.addEventListener('focus', check);
+    const stop = pollWhileVisible(check, 20000);
     return () => {
       live = false;
-      clearInterval(timer);
-      window.removeEventListener('focus', check);
+      stop();
     };
   }, [token, data, resources, busy, tool]);
 

@@ -1,3 +1,4 @@
+import {pollWhileVisible} from './polling';
 import {SyncStatus, useSheetCheck, changedTool} from './SyncStatus';
 import {dailyBackup} from './safety';
 import {reconcile as mergeChanges} from './reconcile';
@@ -170,21 +171,7 @@ function PersonalEquipment() {
   }
   useEffect(() => {
     if (!token || !data?.link || panel || busy) return;
-    const reconcile = () => {
-      if (!document.hidden) void refresh(true);
-    };
-    const timer = setTimeout(reconcile, 600);
-    const poll = setInterval(reconcile, 30000);
-    window.addEventListener('focus', reconcile);
-    window.addEventListener('online', reconcile);
-    document.addEventListener('visibilitychange', reconcile);
-    return () => {
-      clearTimeout(timer);
-      clearInterval(poll);
-      window.removeEventListener('focus', reconcile);
-      window.removeEventListener('online', reconcile);
-      document.removeEventListener('visibilitychange', reconcile);
-    };
+    return pollWhileVisible(() => refresh(true), 30000, 600);
   }, [data, token, panel, busy]);
   useEffect(() => {
     // Revalidate the saved link when a new Google session starts in Settings.
