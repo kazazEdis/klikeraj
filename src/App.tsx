@@ -271,7 +271,7 @@ export default function App() {
   const mode = b.mode || 'Classic';
   const equipment =
     window.location.hash === '#equipment' ||
-    location.pathname.endsWith('/equipment/');
+    location.pathname.endsWith('/inventory-tracker/');
   const instrument = dialMode(mode) && b.items.length > 0;
   const dark = data.theme === 'Dark' || (data.theme === 'System' && systemDark);
   const open: Open = (name, c) => {
@@ -585,7 +585,7 @@ export default function App() {
                     const target = e.target.value;
                     if (target === 'Equipment') {
                       window.location.assign(
-                        lang === 'hr' ? '/hr/equipment/' : '/equipment/',
+                        lang === 'hr' ? '/hr/inventory-tracker/' : '/inventory-tracker/',
                       );
                       return;
                     }
@@ -605,7 +605,7 @@ export default function App() {
                       {t(m)}
                     </option>
                   ))}
-                  <option value="Equipment">{t('Equipment')}</option>
+                  <option value="Equipment">{t('Inventory tracker')}</option>
                 </select>
                 <button
                   className="primary"

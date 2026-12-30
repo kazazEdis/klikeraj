@@ -21,8 +21,8 @@
   "id": "/",
   "shortcuts": [
     {
-      "name": "Equipment checkout",
-      "url": "/equipment/"
+      "name": "Inventory tracker",
+      "url": "/inventory-tracker/"
     },
     {
       "name": "Counters",

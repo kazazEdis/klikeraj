@@ -253,7 +253,7 @@ function PersonalEquipment() {
       <div className="eq-heading">
         <div>
           <a href={lang === 'hr' ? '/hr/' : '/'}>← {t('Counters')}</a>
-          <h1>{t('Equipment checkout')}</h1>
+          <h1>{t('Inventory tracker')}</h1>
           <small role="status">
             {t('Saved on this device')}
             {data.link &&

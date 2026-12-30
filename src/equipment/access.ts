@@ -193,7 +193,7 @@ export async function revoke(token: string, link: Resources, email: string) {
 
 export function inviteUrl(link: Resources, lang: string) {
   const url = new URL(
-    lang === 'hr' ? '/hr/equipment/' : '/equipment/',
+    lang === 'hr' ? '/hr/inventory-tracker/' : '/inventory-tracker/',
     location.origin,
   );
   url.hash = 'team=' + sheetId(link.id) + '.' + sheetId(link.folder);

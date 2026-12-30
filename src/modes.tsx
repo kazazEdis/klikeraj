@@ -394,14 +394,16 @@ export function HabitDays({c}: {c: Counter}) {
   );
 }
 export function Summary({b, edit}: {b: Board; edit: Edit}) {
-  const {name, t} = useLocale();
+  const {name, t, lang} = useLocale();
   if (b.mode === 'Inventory') {
     return (
       <div className="summary row stock">
         <strong>
           {t('Stock total')} · {b.items.reduce((s, c) => s + c.value, 0)}
         </strong>
-        <a href="/equipment/">{t('Equipment checkout')} ↗</a>
+        <a href={lang === 'hr' ? '/hr/inventory-tracker/' : '/inventory-tracker/'}>
+          {t('Inventory tracker')} ↗
+        </a>
       </div>
     );
   }

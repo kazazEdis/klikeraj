@@ -37,7 +37,7 @@ export function metadata(path: string, html: string) {
     );
   const page = {
     '@type':
-      english === '/' || english === '/equipment/'
+      english === '/' || english === '/inventory-tracker/'
         ? 'WebApplication'
         : 'WebPage',
     '@id': url + '#page',
@@ -46,7 +46,7 @@ export function metadata(path: string, html: string) {
     description,
     inLanguage: hr ? 'hr' : 'en',
     isPartOf: {'@id': website['@id']},
-    ...(english === '/' || english === '/equipment/'
+    ...(english === '/' || english === '/inventory-tracker/'
       ? {
           applicationCategory:
             english === '/' ? 'UtilitiesApplication' : 'BusinessApplication',

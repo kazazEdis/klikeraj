@@ -6,7 +6,7 @@ import {people, savePeople} from './directory';
 import {Photo} from './Media';
 
 function tagUrl(tag: string) {
-  return 'https://klikeraj.com/equipment/#tag=' + encodeURIComponent(tag);
+  return 'https://klikeraj.com/inventory-tracker/#tag=' + encodeURIComponent(tag);
 }
 export function Labels({tools}: {tools: Tool[]}) {
   const {t} = useLocale();
@@ -124,9 +124,12 @@ export function Scanner({select}: {select: (tag: string) => boolean}) {
     </>
   );
 }
-function decodeTag(value: string) {
-  const prefix = tagUrl('');
-  if (!value.startsWith(prefix)) return undefined;
+export function decodeTag(value: string) {
+  // Existing construction sites still use labels printed before the URL change.
+  const prefix = [tagUrl(''), 'https://klikeraj.com/equipment/#tag='].find(
+    (path) => value.startsWith(path),
+  );
+  if (!prefix) return undefined;
   try {
     return decodeURIComponent(value.slice(prefix.length));
   } catch {

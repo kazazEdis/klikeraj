@@ -30,7 +30,9 @@ Use Export to download all boards as JSON before switching devices or clearing b
 
 ## Equipment register
 
-Open **Equipment** from the mode selector, use the shortcut on Inventory or visit `/equipment/`. One independent register per browser origin lives in IndexedDB. Counter exports and read-only snapshots exclude the register. A tag identifies an individual tool even if several have the same model. Add tools individually or import a UTF-8 CSV with a header and three columns.
+The canonical routes are `/inventory-tracker/` and `/hr/inventory-tracker/`. Cloudflare Pages uses `public/_redirects` to permanently redirect old equipment links. Keep the legacy QR prefix in the scanner for printed labels.
+
+Open **Equipment** from the mode selector, use the shortcut on Inventory or visit `/inventory-tracker/`. One independent register per browser origin lives in IndexedDB. Counter exports and read-only snapshots exclude the register. A tag identifies an individual tool even if several have the same model. Add tools individually or import a UTF-8 CSV with a header and three columns.
 
 ```csv
 Tag,Model,Serial
@@ -74,7 +76,7 @@ Google Sheets → Migrate to another Drive prompts for the destination account a
 
 ### Field work and recovery
 
-Open `/equipment/` or `/hr/equipment/`. QR labels encode a public URL containing only the tag. A scan looks up the tag in the current register, so use globally unique tags if several sites share labels. Scanning opens a form and never submits a handoff. Use HTTPS or localhost for the camera, or enter the tag manually. Print labels and shift reports with the browser print dialog or choose Save as PDF. The shift report uses the device’s local calendar day. Check the site and worker before signing. A drawn signature is an optional acknowledgment, without identity verification.
+Open `/inventory-tracker/` or `/hr/inventory-tracker/`. QR labels encode a public URL containing only the tag. A scan looks up the tag in the current register, so use globally unique tags if several sites share labels. Scanning opens a form and never submits a handoff. Use HTTPS or localhost for the camera, or enter the tag manually. Print labels and shift reports with the browser print dialog or choose Save as PDF. The shift report uses the device’s local calendar day. Check the site and worker before signing. A drawn signature is an optional acknowledgment, without identity verification.
 
 The directory keeps saved names on this browser. Recorded worker names travel with handoffs. Edit a tool to change sites, log its latest service date and cost in euros, and set its next inspection reminder. History preserves previous entries. Each inspection supports six images and a signature. The register keeps ten local recovery points including referenced images. Restoring disconnects the linked sheet. Storage eviction or clearing site data also deletes recovery points. Export independent backups regularly.
 

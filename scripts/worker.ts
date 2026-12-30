@@ -26,6 +26,20 @@ async function serve(request: Request, path: string) {
 
 self.addEventListener('fetch', (event) => {
   const url = new URL(event.request.url);
+  // Old QR labels and shortcuts also need to work without a network.
+  if (
+    event.request.mode === 'navigate' &&
+    url.origin === self.location.origin &&
+    /^\/(hr\/)?(equipment(?:\/(?:index\.html)?)?|inventory-tracker)$/.test(
+      url.pathname,
+    )
+  ) {
+    url.pathname = url.pathname.startsWith('/hr/')
+      ? '/hr/inventory-tracker/'
+      : '/inventory-tracker/';
+    event.respondWith(Response.redirect(url.href, 301));
+    return;
+  }
   if (
     event.request.method === 'GET' &&
     url.origin === self.location.origin &&

@@ -70,3 +70,14 @@ for (const match of fs
   assert.ok(seen.has(url.pathname));
 }
 console.log(pages.length, 'unique pages verified');
+
+const redirects = fs.readFileSync('build/_redirects', 'utf8').split('\n');
+for (const prefix of ['/', '/hr/']) {
+  const canonical = prefix + 'inventory-tracker/';
+  assert.ok(seen.has(canonical));
+  for (const suffix of ['', '/', '/index.html']) {
+    const old = prefix + 'equipment' + suffix;
+    assert.ok(!seen.has(old));
+    assert.ok(redirects.includes(old + ' ' + canonical + ' 301'));
+  }
+}

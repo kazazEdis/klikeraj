@@ -66,7 +66,7 @@ function drive() {
 
 it('keeps only file identifiers in the localized invitation fragment', () => {
   const url = new URL(inviteUrl(link, 'hr'));
-  expect(url.pathname).toBe('/hr/equipment/');
+  expect(url.pathname).toBe('/hr/inventory-tracker/');
   expect(url.search).toBe('');
   expect(teamLink(url.hash)).toEqual(link);
   expect(() => teamLink(url.hash + '&token=1')).toThrow();
@@ -112,4 +112,17 @@ it('still revokes the folder if removing spreadsheet access fails', async () => 
   reject.add('DELETE' + link.id);
   await expect(revoke('token', link, email)).rejects.toThrow('Incomplete');
   expect([...permissions.keys()]).toEqual([link.id]);
+});
+
+it('accepts printed and current tool labels but rejects unrelated links', async () => {
+  const {decodeTag} = await import('./Field');
+  for (const path of ['equipment', 'inventory-tracker']) {
+    expect(
+      decodeTag('https://klikeraj.com/' + path + '/#tag=Drill%20%2301'),
+    ).toBe('Drill #01');
+  }
+  expect(
+    decodeTag('https://example.org/inventory-tracker/#tag=01'),
+  ).toBeUndefined();
+  expect(decodeTag('https://klikeraj.com/equipment/#tag=%')).toBeUndefined();
 });

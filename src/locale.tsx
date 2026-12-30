@@ -51,15 +51,15 @@ export function Languages({children}: {children: React.ReactNode}) {
     );
     const url = new URL(window.location.href);
     const equipment =
-      url.pathname.endsWith('/equipment/') || url.hash === '#equipment';
+      url.pathname.endsWith('/inventory-tracker/') || url.hash === '#equipment';
     url.pathname =
-      (lang === 'hr' ? '/hr/' : '/') + (equipment ? 'equipment/' : '');
+      (lang === 'hr' ? '/hr/' : '/') + (equipment ? 'inventory-tracker/' : '');
     if (url.hash === '#equipment') url.hash = '';
     if (canonical) canonical.href = 'https://klikeraj.com' + url.pathname;
     document.title = equipment
       ? lang === 'hr'
-        ? 'Zaduživanje i praćenje alata | Klikeraj'
-        : 'Equipment checkout and tool tracking | Klikeraj'
+        ? 'Evidencija alata i praćenje opreme | Klikeraj'
+        : 'Inventory Tracker for Tools and Equipment | Klikeraj'
       : lang === 'hr'
         ? 'Klikeraj – Besplatni online brojač i evidencija alata'
         : 'Klikeraj – Free Online Tally Counter and Tool Tracker';
