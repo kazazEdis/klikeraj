@@ -23,7 +23,16 @@ export default function Equipment() {
   const [busy, wait] = useState(false);
   const [error, fail] = useState('');
   const [token, setToken] = useState('');
-  const [message, notify] = useState('');
+  const [online, setOnline] = useState(navigator.onLine);
+  useEffect(() => {
+    const update = () => setOnline(navigator.onLine);
+    window.addEventListener('online', update);
+    window.addEventListener('offline', update);
+    return () => {
+      window.removeEventListener('online', update);
+      window.removeEventListener('offline', update);
+    };
+  }, []);
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     readState()
@@ -54,11 +63,7 @@ export default function Equipment() {
           const updated = await publish(token, snapshot);
           set(await save(snapshot, {...snapshot, link: updated, dirty: false}));
         } else if ((await version(token, link.id)) !== link.version) {
-          const incoming = await pull(token, link.id);
-          // A remote replacement must not silently erase local history.
-          const ids = new Set(incoming.data.rows.map((row) => row.id));
-          if (snapshot.rows?.some((row) => !ids.has(row.id)))
-            throw Error('Conflict');
+          const incoming = await pull(token, link.id, snapshot);
           set(
             await save(
               snapshot,
@@ -84,10 +89,12 @@ export default function Equipment() {
     const timer = setTimeout(reconcile, 600);
     const poll = setInterval(reconcile, 30000);
     window.addEventListener('online', reconcile);
+    document.addEventListener('visibilitychange', reconcile);
     return () => {
       clearTimeout(timer);
       clearInterval(poll);
       window.removeEventListener('online', reconcile);
+      document.removeEventListener('visibilitychange', reconcile);
     };
   }, [data, token, panel, busy]);
   function close() {
@@ -119,11 +126,6 @@ export default function Equipment() {
     const saved = await save(current, next, photos);
     set(saved);
     setSyncError('');
-    notify(
-      saved.link && !saved.dirty
-        ? 'Saved with Google Sheets'
-        : 'Saved on this device',
-    );
     close();
     choose('All tools');
     find('');
@@ -144,24 +146,23 @@ export default function Equipment() {
   const last = new Map(data.loans.map((l) => [l.tag, l]));
   return (
     <div className="equipment">
-      {data.link && (
-        <small role="status">
-          {t(
-            syncing
-              ? 'Syncing…'
-              : !token
-                ? 'Sign in to resume sync'
-                : syncError ||
-                  (data.dirty ? 'Sheet update pending' : 'Auto-sync on'),
-          )}
-        </small>
-      )}
       <div className="eq-heading">
         <div>
           <a href={window.location.pathname}>← {t('Counters')}</a>
           <h1>{t('Equipment checkout')}</h1>
           <small role="status">
-            {t(message || 'Saved on this device')}
+            {t('Saved on this device')}
+            {data.link &&
+              ' · ' +
+                t(
+                  syncing
+                    ? 'Syncing…'
+                    : !online
+                      ? 'Offline'
+                      : !token
+                        ? 'Sign in to resume sync'
+                        : syncError || 'Auto-sync on',
+                )}
             {data.link && data.dirty ? ' · ' + t('Sheet update pending') : ''}
           </small>
         </div>

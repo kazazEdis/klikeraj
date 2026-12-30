@@ -8,8 +8,10 @@ const drive = 'https://www.googleapis.com/drive/v3/files/';
 const sheets = 'https://sheets.googleapis.com/v4/spreadsheets';
 const scope = 'https://www.googleapis.com/auth/drive.file';
 const fileId = /^[\w-]{10,150}$/;
+let loading: Promise<void> | undefined;
 export function loadGoogle() {
-  return new Promise<void>((resolve, reject) => {
+  if (loading) return loading;
+  loading = new Promise<void>((resolve, reject) => {
     if (typeof google !== 'undefined' && google.accounts?.oauth2) {
       resolve();
       return;
@@ -17,9 +19,14 @@ export function loadGoogle() {
     const script = document.createElement('script');
     script.src = 'https://accounts.google.com/gsi/client';
     script.onload = () => resolve();
-    script.onerror = reject;
+    script.onerror = () => {
+      loading = undefined;
+      script.remove();
+      reject(Error());
+    };
     document.head.append(script);
   });
+  return loading;
 }
 export function signIn(clientId: string) {
   return new Promise<string>((resolve, reject) => {
@@ -32,7 +39,7 @@ export function signIn(clientId: string) {
           result.access_token ? resolve(result.access_token) : reject(Error()),
         error_callback: reject,
       })
-      .requestAccessToken();
+      .requestAccessToken({prompt: 'select_account'});
   });
 }
 async function request(token: string, url: string, body?: object) {
@@ -134,6 +141,9 @@ async function gridSizes(token: string, id: string) {
     return tab.gridProperties.rowCount;
   });
 }
+export async function checkVersion(token: string, link: Link) {
+  if ((await version(token, link.id)) !== link.version) throw Error('Conflict');
+}
 export async function publish(token: string, data: State): Promise<Link> {
   let id = data.link?.id;
   let folder = data.link?.folder;
@@ -164,11 +174,7 @@ export async function publish(token: string, data: State): Promise<Link> {
       throw Error();
     id = String(result.spreadsheetId);
   }
-  async function check(sheet: string) {
-    if (data.link && (await version(token, sheet)) !== data.link.version)
-      throw Error('Conflict');
-  }
-  await check(id);
+  if (data.link) await checkVersion(token, data.link);
   const sizes = await gridSizes(token, id);
   const files: Record<string, string> = Object.create(null);
   for (const key of photoKeys(data)) {
@@ -206,7 +212,7 @@ export async function publish(token: string, data: State): Promise<Link> {
       },
     },
   ]);
-  await check(id);
+  if (data.link) await checkVersion(token, data.link);
   await request(token, sheets + '/' + id + ':batchUpdate', {requests});
   return {
     id,
@@ -295,7 +301,38 @@ export function sheetId(input: string) {
   if (!fileId.test(id)) throw Error();
   return id;
 }
-export async function pull(token: string, input: string) {
+// Automatic pulls may extend the history and close a current interval.
+// Changing any previously recorded handoff requires an explicit restore.
+export function checkHistory(
+  previous: State,
+  incoming: ReturnType<typeof parseSheet>,
+) {
+  const link = previous.link;
+  if (!link || incoming.folder !== link.folder) throw Error('Conflict');
+  const rows = previous.rows ?? [];
+  const before = tableRows(rows, link.folder, link.files);
+  const after = tableRows(
+    incoming.data.rows,
+    incoming.folder,
+    Object.fromEntries(photoKeys(incoming.data).map((key) => [key, key])),
+  );
+  for (const [index, row] of rows.entries()) {
+    const old = before[index + 1],
+      next = after[index + 1];
+    if (
+      !next ||
+      old.some(
+        (cell, i) =>
+          !(
+            !row.until &&
+            (columns[i] === 'Valid to UTC' || columns[i] === 'Current')
+          ) && cell !== next[i],
+      )
+    )
+      throw Error('Conflict');
+  }
+}
+export async function pull(token: string, input: string, previous?: State) {
   const id = sheetId(input);
   const before = await version(token, id);
   await gridSizes(token, id);
@@ -303,12 +340,15 @@ export async function pull(token: string, input: string) {
     token,
     sheets + '/' + id + '/values:batchGet?ranges=Inventory!A:N',
   );
-  const {data, folder} = parseSheet(await response.json());
+  const incoming = parseSheet(await response.json());
+  if (previous) checkHistory(previous, incoming);
+  const {data, folder} = incoming;
   const photos: Photos = new Map();
   const files: Record<string, string> = Object.create(null);
   for (const key of photoKeys(data)) {
     files[key] = key;
-    if (await readPhoto(key)) continue;
+    if (previous?.link?.files[key] === key && validPhoto(await readPhoto(key)))
+      continue;
     const file = await request(token, drive + key + '?alt=media');
     const blob = await file.blob();
     if (blob.size > 4500000 || blob.type !== 'image/jpeg') throw Error();

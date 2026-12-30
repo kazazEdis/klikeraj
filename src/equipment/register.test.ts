@@ -8,7 +8,7 @@ import {
   validateRegister,
   type Inspection,
 } from './register';
-import {parseSheet, sheetId} from './google';
+import {checkHistory, parseSheet, sheetId} from './google';
 import {unpack} from './storage';
 
 const tools = parseTools(
@@ -106,4 +106,35 @@ test('edits retain custody until a return closes the current version', () => {
   );
   expect(history[0].model).toBe('Drill, 18V');
   expect(() => project([...history, history[0]])).toThrow();
+});
+
+test('auto-sync allows new returns but rejects edits to past custody or photo links', () => {
+  const rows = upgrade(issued);
+  const folder = 'folder-000001';
+  const files = {
+    'out-photo-1': 'drive-photo-01',
+    'return-photo-1': 'drive-photo-02',
+  };
+  const previous = {
+    ...empty,
+    ...project(rows),
+    link: {id: 'sheet-0000001', folder, files, synced: '', version: '1'},
+  };
+  const next = {...previous, ...handoff(previous, tools[0], '', back, true)};
+  const values = tableRows(evolve(previous, next), folder, files);
+  const incoming = () => parseSheet({valueRanges: [{values}]});
+  expect(() => checkHistory(previous, incoming())).not.toThrow();
+  values[1][6] = 'Different worker';
+  expect(() => checkHistory(previous, incoming())).toThrow('Conflict');
+  values[1][6] = 'Crew A';
+  values[1][9] = values.at(-1)?.[9] ?? '';
+  expect(() => checkHistory(previous, incoming())).toThrow('Conflict');
+});
+test('returns survive a cloned register without changing previous inspections', () => {
+  const initial = {...empty, ...project(upgrade(issued))};
+  const next = structuredClone(initial);
+  const result = handoff(next, next.tools[0], '', back, true);
+  const history = evolve(initial, {...initial, ...result});
+  expect(project(history).loans[0]).toEqual(returned.loans[0]);
+  expect(initial.loans[0].back).toBeUndefined();
 });

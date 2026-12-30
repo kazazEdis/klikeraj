@@ -3,7 +3,7 @@ import {useLocale} from '../locale';
 import {csv, download} from '../model';
 import {parseTools, rowsFor, validateRegister, type Tool} from './register';
 import {backup, unpack} from './storage';
-import {loadGoogle, publish, pull, signIn} from './google';
+import {checkVersion, loadGoogle, publish, pull, signIn} from './google';
 import type {Actions} from './Transactions';
 
 export function Files({data, run, commit}: Actions) {
@@ -256,10 +256,13 @@ export function Sheets({
                   )
                     return;
                   const destination = await signIn(client);
+                  if (!data.link) return;
+                  await checkVersion(token, data.link);
                   const link = await publish(destination, {
                     ...data,
                     link: undefined,
                   });
+                  await checkVersion(token, data.link);
                   await commit({...data, link, dirty: false});
                   setToken(destination);
                 }, 'Migration failed. The original link is unchanged.')

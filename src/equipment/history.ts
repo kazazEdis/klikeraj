@@ -112,16 +112,13 @@ export function evolve(prev: State, next: State) {
     if (!prior) append(rows, tool, 'Register');
     else if (!old.has(tool.tag) && loan)
       append(rows, tool, 'Issue', loan.worker, loan.out);
-    else if (old.has(tool.tag) && !loan)
-      append(
-        rows,
-        tool,
-        'Return',
-        '',
-        next.loans.find((l) => l.tag === tool.tag && !prev.loans.includes(l))
-          ?.back,
+    else if (old.has(tool.tag) && !loan) {
+      const returned = next.loans.find(
+        (l) => l.tag === tool.tag && l.out.time === old.get(tool.tag)?.out.time,
       );
-    else if (
+      if (!returned?.back) throw Error('Missing return inspection');
+      append(rows, tool, 'Return', '', returned.back);
+    } else if (
       prior.model !== tool.model ||
       prior.serial !== tool.serial ||
       prior.hold !== tool.hold
