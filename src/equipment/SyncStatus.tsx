@@ -132,7 +132,7 @@ export function SyncStatus({
           {!!pending && ' · ' + t('Pending changes') + ' ' + pending}
           {!!images && ' · ' + t('Pending images') + ' ' + images}
         </small>
-        {error && online && signedIn && (
+        {error && online && (
           <small role="alert" className="danger">
             {t(error)}
           </small>

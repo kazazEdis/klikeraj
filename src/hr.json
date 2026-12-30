@@ -418,6 +418,7 @@
   "Choose a file you own or paste its link. You can add an Inventory tab without changing other tabs.": "Odaberi svoju datoteku ili zalijepi poveznicu. Možeš dodati karticu Inventory bez promjene ostalih kartica.",
   "Choose from Google Drive": "Odaberi s Google diska",
   "Spreadsheet link": "Poveznica na tablicu",
+  "The page reloaded. Reconnect to your saved spreadsheet.": "Stranica se ponovno učitala. Ponovno se poveži sa spremljenom tablicom.",
   "Google session expired. Sign in again.": "Google sesija je istekla. Prijavi se ponovno.",
   "Google denied access. Select the file in Drive and check that Sheets and Drive APIs are enabled.": "Google je odbio pristup. Odaberi datoteku na Google disku i provjeri jesu li uključeni API-ji za Google tablice i Google disk.",
   "File not available. Check the account and choose the spreadsheet in Google Drive.": "Datoteka nije dostupna. Provjeri račun i odaberi tablicu na Google disku.",

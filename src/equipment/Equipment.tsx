@@ -6,7 +6,8 @@ import {Overview} from './Overview';
 import Team from './Team';
 import {AccessPanel} from './AccessPanel';
 import {Labels, Scanner, Report, Directory} from './Field';
-import {publish, pull} from './google';
+import {publish, pull, client, configured, loadGoogle, signIn} from './google';
+import {sessionRejected} from './session';
 import {useEffect, useRef, useState} from 'react';
 import {useLocale} from '../locale';
 import Icon from '../Icon';
@@ -49,10 +50,33 @@ function PersonalEquipment() {
   const [panel, show] = useState<Panel>();
   const [busy, wait] = useState(false);
   const [error, fail] = useState('');
-  const [token, setToken] = useState('');
+  const [token, updateToken] = useState('');
+  const [sessionMessage, explain] = useState(() => {
+    const nav = performance.getEntriesByType?.('navigation')[0] as
+      PerformanceNavigationTiming | undefined;
+    return nav?.type === 'reload'
+      ? 'The page reloaded. Reconnect to your saved spreadsheet.'
+      : '';
+  });
+  const [ready, setReady] = useState(false);
+  useEffect(() => {
+    if (configured && data?.link && !token)
+      loadGoogle()
+        .then(() => setReady(true))
+        .catch(() => setReady(false));
+  }, [data?.link, token]);
+  function setToken(value: string) {
+    updateToken(value);
+    explain('');
+    setSyncError('');
+  }
+  function expire() {
+    updateToken('');
+    explain('Google session expired. Sign in again.');
+  }
   useEffect(() => {
     if (!token) return;
-    const timer = setTimeout(() => setToken(''), 55 * 60000);
+    const timer = setTimeout(expire, 55 * 60000);
     return () => clearTimeout(timer);
   }, [token]);
   const [online, setOnline] = useState(navigator.onLine);
@@ -155,9 +179,9 @@ function PersonalEquipment() {
       return next;
     } catch (e) {
       const reason = e instanceof Error ? e.message : '';
-      if (reason === '401') {
-        setToken('');
-        show({title: 'Google Sheets'});
+      if (reason === '401' && (await sessionRejected(token, link.id))) {
+        expire();
+        return;
       }
       setSyncError(
         reason === 'Conflict'
@@ -174,8 +198,9 @@ function PersonalEquipment() {
     return refreshOnAction(() => refresh(true), data.dirty);
   }, [data, token, panel, busy]);
   useEffect(() => {
-    // Revalidate the saved link when a new Google session starts in Settings.
-    if (token && panel?.title === 'Google Sheets' && data?.link) void refresh();
+    // Revalidate the saved link after either sign-in entry point.
+    if (token && data?.link && (!panel || panel.title === 'Google Sheets'))
+      void refresh();
   }, [token]);
   function close() {
     show(undefined);
@@ -188,10 +213,13 @@ function PersonalEquipment() {
     wait(true);
     fail('');
     action()
-      .catch((e) => {
-        if (e?.message === '401') setToken('');
+      .catch(async (e) => {
+        const rejected =
+          e?.message === '401' &&
+          (await sessionRejected(token, data?.link?.id));
+        if (rejected) expire();
         const message: Record<string, string> = {
-          '401': 'Google session expired. Sign in again.',
+          '401': rejected ? 'Google session expired. Sign in again.' : failure,
           '403':
             'Google denied access. Select the file in Drive and check that Sheets and Drive APIs are enabled.',
           '404':
@@ -330,14 +358,20 @@ function PersonalEquipment() {
           time={sheet.time}
           signedIn={!!token}
           online={online}
-          busy={syncing}
-          error={syncError}
+          busy={syncing || busy}
+          error={token ? syncError : sessionMessage}
           pending={data.dirty ? Math.max(1, pending) : 0}
           images={mediaPending}
           refresh={() => {
             notify('');
             if (token) void refresh();
-            else show({title: 'Google Sheets'});
+            else if (ready) {
+              wait(true);
+              signIn(client, true)
+                .then(setToken)
+                .catch(() => show({title: 'Google Sheets'}))
+                .finally(() => wait(false));
+            } else show({title: 'Google Sheets'});
           }}
         />
       )}
