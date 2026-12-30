@@ -1,3 +1,4 @@
+import {pickerEnabled} from './picker';
 import {useEffect, useState} from 'react';
 import {useLocale} from '../locale';
 import {inviteUrl, listAccess, invite, revoke, type AccessList} from './access';
@@ -72,6 +73,13 @@ export function AccessPanel({
           'Granting access turns off editor sharing for both resources. Send the link privately after granting access.',
         )}
       </small>
+      {!pickerEnabled && (
+        <p role="alert">
+          {t(
+            'Google Picker is not configured. New employees may be unable to open this inventory.',
+          )}
+        </p>
+      )}
       {list.broad ? (
         <p role="alert">
           {t(
