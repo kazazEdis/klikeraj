@@ -239,7 +239,12 @@ export function Report({data}: {data: State}) {
         {outstanding.map((l) => (
           <p key={l.tag}>
             #{l.tag} · {describe(l.tag, l.out.time)} · {l.worker} ·{' '}
-            {dayOf(l.out.time)}
+            {dayOf(l.out.time)}{' '}
+            {l.out.expected &&
+              ' · ' +
+                t(l.out.expected < day ? 'Overdue' : 'Expected return') +
+                ' ' +
+                l.out.expected}
           </p>
         ))}
         <h3>
@@ -258,7 +263,8 @@ export function Report({data}: {data: State}) {
                     <p>
                       {t(j ? 'Returned' : 'Issued')} ·{' '}
                       {new Date(c.time).toLocaleTimeString(lang)} ·{' '}
-                      {t(c.condition)} · {c.note}
+                      {t(c.condition)} · {c.note}{' '}
+                      {c.actor && ' · ' + t('Recorded by') + ' ' + c.actor}
                     </p>
                     {c.signature && (
                       <Photo id={c.signature} label={t('Signature')} />

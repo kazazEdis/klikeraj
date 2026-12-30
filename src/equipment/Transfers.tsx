@@ -1,3 +1,5 @@
+import {selectResource, pickerEnabled} from './picker';
+import {rotation, toggleRotation} from './safety';
 import {Recovery, Merge} from './Recovery';
 import {useEffect, useState} from 'react';
 import {useLocale} from '../locale';
@@ -7,6 +9,8 @@ import {backup, unpack} from './storage';
 import {
   client,
   configured,
+  inspectWorkbook,
+  sheetId,
   checkVersion,
   loadGoogle,
   publish,
@@ -150,6 +154,66 @@ export function Sheets({
     ? 'https://docs.google.com/spreadsheets/d/' + data.link.id + '/edit'
     : '';
   const [source, setSource] = useState(url);
+  async function pick(id = '') {
+    const dialog = document.querySelector<HTMLDialogElement>('dialog[open]');
+    // A native modal makes the Google Picker iframe outside the dialog inert.
+    dialog?.close();
+    try {
+      return await selectResource(token, id, false);
+    } finally {
+      if (dialog?.isConnected && !dialog.open) dialog.showModal();
+    }
+  }
+  async function connect(browse = false) {
+    const id = sheetId(browse ? await pick() : source);
+    setSource('https://docs.google.com/spreadsheets/d/' + id + '/edit');
+    let destination;
+    try {
+      destination = await inspectWorkbook(token, id);
+    } catch (e) {
+      if (
+        !(e instanceof Error) ||
+        !['403', '404'].includes(e.message) ||
+        !pickerEnabled ||
+        browse
+      )
+        throw e;
+      await pick(id);
+      destination = await inspectWorkbook(token, id);
+    }
+    if (destination) {
+      if (
+        !confirm(
+          t(
+            'Add a new Inventory tab with your local tools? Existing tabs stay unchanged. Everyone with spreadsheet access can see your inventory.',
+          ),
+        )
+      )
+        return;
+      const link = await publish(
+        token,
+        {...data, link: undefined},
+        undefined,
+        undefined,
+        destination,
+      );
+      await commit({...data, link, dirty: false});
+      return;
+    }
+    const result = await pull(token, id);
+    if (data.tools.length) {
+      if (!confirm(t('Replace this register? A backup will download first.')))
+        return;
+      await backup(data);
+    }
+    await commit(
+      {...data, ...result.data, link: result.link, dirty: false},
+      result.photos,
+    );
+  }
+  const openFailure =
+    'Could not open this spreadsheet. Check the owner account and select the file in Google Drive.';
+
   return (
     <>
       <p>
@@ -204,9 +268,15 @@ export function Sheets({
         </>
       ) : (
         <>
+          {!data.link && (
+            <small>
+              {t(
+                'Start empty or include the tools saved here. Klikeraj creates the spreadsheet and photo folder for you.',
+              )}
+            </small>
+          )}
           <button
             className="primary"
-            disabled={!data.tools.length}
             onClick={() =>
               run(async () => {
                 if (
@@ -224,30 +294,40 @@ export function Sheets({
             )}
           </button>
           <Merge {...{data, run, commit, token}} />
+          {data.link && <Backups id={data.link.id} run={run} />}
           <form
+            className="connect-sheet"
             onSubmit={(e) => {
               e.preventDefault();
-              run(async () => {
-                if (
-                  data.tools.length &&
-                  !confirm(
-                    t('Replace this register? A backup will download first.'),
-                  )
-                )
-                  return;
-                const result = await pull(token, source);
-                if (data.tools.length) await backup(data);
-                await commit(
-                  {...data, ...result.data, link: result.link, dirty: false},
-                  result.photos,
-                );
-              }, 'Unable to open this register. Use a Klikeraj spreadsheet from the same Google account.');
+              run(() => connect(), openFailure);
             }}
           >
+            <h3>
+              {t(data.link ? 'Open a register' : 'Use an existing spreadsheet')}
+            </h3>
+            <small>
+              {t(
+                'Choose a file you own or paste its link. You can add an Inventory tab without changing other tabs.',
+              )}
+            </small>
+            {pickerEnabled ? (
+              <button
+                type="button"
+                onClick={() => run(() => connect(true), openFailure)}
+              >
+                {t('Choose from Google Drive')}
+              </button>
+            ) : (
+              <small>
+                {t(
+                  'File selection is unavailable. Links only work for spreadsheets already authorized for Klikeraj.',
+                )}
+              </small>
+            )}
             <label>
-              {t('Klikeraj spreadsheet URL')}
+              {t('Spreadsheet link')}
               <input
-                type="url"
+                inputMode="url"
                 required
                 placeholder="https://docs.google.com/spreadsheets/d/…"
                 value={source}
@@ -302,5 +382,56 @@ export function Sheets({
         {t('Use one editor at a time. Sign in again after a reload.')}
       </small>
     </>
+  );
+}
+
+function Backups({id, run}: {id: string; run: Actions['run']}) {
+  const {t} = useLocale();
+  const [value, setValue] = useState<Awaited<ReturnType<typeof rotation>>>();
+  useEffect(() => {
+    rotation(id)
+      .then(setValue)
+      .catch(() => {});
+  }, [id]);
+  return (
+    <details>
+      <summary>{t('Daily Drive backups')}</summary>
+      <p>
+        {t(
+          'Keep three rotating JSON backups in My Drive, including photos and signatures. Runs on this device once a day after sync while the register is open. Older copies are overwritten.',
+        )}
+      </p>
+      <label>
+        <input
+          type="checkbox"
+          disabled={!value}
+          checked={value?.enabled ?? false}
+          onChange={(e) => {
+            const enabled = e.target.checked;
+            run(async () => setValue(await toggleRotation(id, enabled)));
+          }}
+        />
+        {t('Enable daily backups')}
+      </label>
+      {value?.day && (
+        <small>
+          {t('Last backup')} · {value.day}
+        </small>
+      )}
+      {value?.ids.map((file, i) => (
+        <a
+          key={file}
+          href={
+            'https://drive.google.com/file/d/' +
+            encodeURIComponent(file) +
+            '/view'
+          }
+          target="_blank"
+          rel="noreferrer"
+        >
+          {t('Backup')} {i + 1} ↗{' '}
+        </a>
+      ))}
+    </details>
   );
 }

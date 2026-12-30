@@ -3,8 +3,10 @@ import {people} from './directory';
 import {useContext, useEffect, useState} from 'react';
 import {useLocale} from '../locale';
 import Icon from '../Icon';
-import {uid} from '../model';
+import {identity} from './google';
+import {localDay, uid} from '../model';
 import {
+  reasons,
   conditions,
   handoff,
   openLoans,
@@ -34,7 +36,10 @@ export function ToolForm({tool, data, commit, run}: Actions & {tool?: Tool}) {
           tag: tool?.tag ?? text('tag'),
           model: text('model'),
           serial: text('serial'),
-          hold: form.has('hold'),
+          hold: form.has('hold') || !!text('reason'),
+          reason:
+            reasons.find((x) => x === text('reason')) ??
+            (form.has('hold') ? ('Under repair' as const) : undefined),
           site: text('site'),
           serviced: text('serviced'),
           due: text('due'),
@@ -124,9 +129,37 @@ export function ToolForm({tool, data, commit, run}: Actions & {tool?: Tool}) {
           <input name="due" type="date" defaultValue={tool?.due} />
         </label>
       </details>
+      <label>
+        {t('Hold reason')}
+        <select
+          name="reason"
+          defaultValue={
+            tool?.reason === 'Under repair' ? '' : (tool?.reason ?? '')
+          }
+        >
+          <option value="">{t('None')}</option>
+          {reasons
+            .filter(
+              (r) =>
+                r !== 'Under repair' &&
+                (r !== 'Damaged' || tool?.reason === 'Damaged'),
+            )
+            .map((r) => (
+              <option key={r} value={r}>
+                {t(r)}
+              </option>
+            ))}
+        </select>
+      </label>
       {!out && (
         <label>
-          <input type="checkbox" name="hold" defaultChecked={tool?.hold} />
+          <input
+            type="checkbox"
+            name="hold"
+            defaultChecked={
+              tool?.hold && (!tool.reason || tool.reason === 'Under repair')
+            }
+          />
           {t('On hold for repair')}
         </label>
       )}
@@ -163,13 +196,38 @@ function Evidence({check, label}: {check: Inspection; label: string}) {
         </>
       )}
       <b>{t(check.condition)}</b>
+      {check.actor && (
+        <small>
+          {t('Recorded by')} · {check.actor}
+        </small>
+      )}
+      {check.expected && (
+        <small>
+          {t('Expected return')} · {check.expected}
+        </small>
+      )}
       {check.note && <p>{check.note}</p>}
     </div>
   );
 }
-export function Inspect({tool, data, commit, run}: Actions & {tool: Tool}) {
+export function Inspect({
+  tool,
+  data,
+  commit,
+  run,
+  token,
+}: Actions & {tool: Tool; token?: string}) {
   const {t} = useLocale();
-  const loan = openLoans(data).get(tool.tag);
+  const loans = openLoans(data);
+  const loan = loans.get(tool.tag);
+  const [more, setMore] = useState<string[]>([]);
+  const eligible = data.tools.filter(
+    (x) =>
+      x.tag !== tool.tag &&
+      (loan
+        ? loans.get(x.tag)?.worker === loan.worker
+        : !x.hold && !loans.has(x.tag)),
+  );
   const [condition, choose] = useState<Condition>('Good');
   const [images, setImages] = useState<string[]>([]);
   const [signature, sign] = useState('');
@@ -225,7 +283,12 @@ export function Inspect({tool, data, commit, run}: Actions & {tool: Tool}) {
             return key;
           }
           const [photo = '', ...extra] = images.map(attach);
+          const expected =
+            String(new FormData(e.currentTarget).get('expected') ?? '') ||
+            undefined;
+          if (condition === 'Damaged' && !images.length) return;
           const check = {
+            expected,
             time: new Date().toISOString(),
             condition,
             note,
@@ -234,7 +297,17 @@ export function Inspect({tool, data, commit, run}: Actions & {tool: Tool}) {
             signature: signature ? attach(signature) : undefined,
           };
           run(async () => {
-            const next = handoff(data, tool, worker, check, !!loan);
+            const actor =
+              token && (shared || navigator.onLine)
+                ? await identity(token)
+                : undefined;
+            const next = [
+              tool,
+              ...eligible.filter((x) => more.includes(x.tag)),
+            ].reduce<import('./register').Register>(
+              (prev, x) => handoff(prev, x, worker, {...check, actor}, !!loan),
+              data,
+            );
             await commit({...data, ...next, dirty: true}, media);
           });
         }}
@@ -260,6 +333,42 @@ export function Inspect({tool, data, commit, run}: Actions & {tool: Tool}) {
             </datalist>
           </label>
         )}
+        {!loan && (
+          <label>
+            {t('Expected return')}
+            <input type="date" name="expected" min={localDay()} />
+          </label>
+        )}
+        {!!eligible.length && (
+          <details>
+            <summary>
+              {t('Include more tools')} · {more.length}
+            </summary>
+            <small>
+              {t(
+                'The same condition, photos and signature apply to all selected tools. Record exceptions separately.',
+              )}
+            </small>
+            <div className="bulk-list">
+              {eligible.map((x) => (
+                <label key={x.tag}>
+                  <input
+                    type="checkbox"
+                    checked={more.includes(x.tag)}
+                    onChange={(e) =>
+                      setMore(
+                        e.target.checked
+                          ? [...more, x.tag]
+                          : more.filter((y) => y !== x.tag),
+                      )
+                    }
+                  />
+                  #{x.tag} · {x.model} {x.site}
+                </label>
+              ))}
+            </div>
+          </details>
+        )}
         <strong>{t(loan ? 'Return condition' : 'Condition at issue')}</strong>
         <div className="seg">
           {conditions
@@ -276,7 +385,11 @@ export function Inspect({tool, data, commit, run}: Actions & {tool: Tool}) {
             ))}
         </div>
         {condition === 'Damaged' && (
-          <small>{t('This tool will be held for repair.')}</small>
+          <small className="danger">
+            {t(
+              'Damage requires a photo. Selected tools will be placed on hold.',
+            )}
+          </small>
         )}
         <label>
           {t('Condition notes')}
@@ -325,7 +438,14 @@ export function Inspect({tool, data, commit, run}: Actions & {tool: Tool}) {
           </div>
         ))}
         <Signature change={sign} />
-        <button disabled={busy || !worker.trim()} className="primary">
+        <button
+          disabled={
+            busy ||
+            !worker.trim() ||
+            (condition === 'Damaged' && !images.length)
+          }
+          className="primary"
+        >
           {t(loan ? 'Confirm return' : 'Confirm checkout')}
         </button>
       </form>
@@ -352,6 +472,9 @@ export function Log({
           {t('Edit tool')}
         </button>
       </div>
+      <p>
+        {t('Times issued')} · {loans.length}
+      </p>
       {data.rows
         ?.filter(
           (v) =>
@@ -361,7 +484,7 @@ export function Log({
         .reverse()
         .map((v) => (
           <small key={v.id}>
-            {v.from.slice(0, 10)} · {v.site}{' '}
+            {v.reason && t(v.reason)} {v.from.slice(0, 10)} · {v.site}{' '}
             {v.serviced && ' · ' + t('Last service') + ' ' + v.serviced}{' '}
             {v.cost && ' · €' + v.cost}{' '}
             {v.due && ' · ' + t('Next inspection') + ' ' + v.due}
@@ -371,6 +494,22 @@ export function Log({
       {loans.map((l, i) => (
         <div className="loan" key={i}>
           <h3>{l.worker}</h3>
+          <button
+            onClick={(e) => {
+              const el = e.currentTarget.parentElement!;
+              el.classList.add('receipt');
+              try {
+                window.print();
+              } finally {
+                el.classList.remove('receipt');
+              }
+            }}
+          >
+            {t('Print receipt')}
+          </button>
+          <b>
+            #{tool.tag} · {tool.model} · {tool.serial}
+          </b>
           <div className="comparison">
             <Evidence check={l.out} label="Issued" />
             {l.back ? (

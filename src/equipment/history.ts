@@ -13,6 +13,8 @@ import {
 } from './register';
 
 export interface Version extends Tool {
+  expected?: string;
+  actor?: string;
   id: string;
   from: string;
   until: string;
@@ -45,6 +47,9 @@ export const columns = [
   'Cost EUR',
   'Additional photos',
   'Signature URL',
+  'Expected return',
+  'Recorded by',
+  'Hold reason',
 ];
 export function tableRows(
   rows: Version[],
@@ -80,6 +85,9 @@ export function tableRows(
       v.signature
         ? 'https://drive.google.com/file/d/' + files[v.signature] + '/view'
         : '',
+      v.expected ?? '',
+      v.actor ?? '',
+      v.reason ?? '',
     ]),
   ];
 }
@@ -106,6 +114,8 @@ function append(
     photo: check?.photo ?? '',
     extra: check?.extra,
     signature: check?.signature,
+    expected: check?.expected ?? (person ? last?.expected : undefined),
+    actor: check?.actor,
   });
 }
 // Legacy registers have no acquisition date. Begin with the first known event.
@@ -113,13 +123,14 @@ export function upgrade(data: Register) {
   const rows: Version[] = [];
   for (const tool of data.tools) {
     const loans = data.loans.filter((x) => x.tag === tool.tag);
-    const available = {...tool, hold: false};
+    const available = {...tool, hold: false, reason: undefined};
     if (!loans.length) append(rows, tool, 'Register');
     for (const loan of loans) {
       append(rows, available, 'Issue', loan.worker, loan.out);
       if (loan.back) append(rows, available, 'Return', '', loan.back);
     }
-    if (loans.length && tool.hold) append(rows, tool, 'Edit');
+    if (loans.length && tool.hold)
+      append(rows, tool, 'Edit', loans.find((l) => !l.back)?.worker);
   }
   return rows;
 }
@@ -141,6 +152,7 @@ export function evolve(prev: State, next: State) {
       if (!returned?.back) throw Error('Missing return inspection');
       append(rows, tool, 'Return', '', returned.back);
     } else if (
+      prior.reason !== tool.reason ||
       prior.site !== tool.site ||
       prior.serviced !== tool.serviced ||
       prior.due !== tool.due ||
@@ -171,6 +183,7 @@ function valid(value: unknown): value is Version {
   } = value;
   return (
     validDetails(value) &&
+    (!value.reason || hold === true) &&
     validMedia(value) &&
     typeof id === 'string' &&
     !!id &&
@@ -203,6 +216,8 @@ export function project(input: unknown) {
       if (!v.condition) throw Error();
       const check = {
         time: v.from,
+        expected: v.expected,
+        actor: v.actor,
         condition: v.condition,
         note: v.note,
         photo: v.photo,
@@ -238,9 +253,9 @@ export function project(input: unknown) {
   }
   const tools = Array.from(
     last.values(),
-    ({tag, model, serial, hold, until, site, serviced, due, cost}) => {
+    ({tag, model, serial, hold, reason, until, site, serviced, due, cost}) => {
       if (until) throw Error();
-      return {tag, model, serial, hold, site, serviced, due, cost};
+      return {tag, model, serial, hold, reason, site, serviced, due, cost};
     },
   );
   return {...validateRegister({tools, loans}), rows};

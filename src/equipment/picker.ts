@@ -42,11 +42,11 @@ export async function selectResource(
   await ready();
   const view = new google.picker.DocsView(
     folder ? google.picker.ViewId.FOLDERS : google.picker.ViewId.SPREADSHEETS,
-  )
-    .setFileIds(id)
-    .setMode(google.picker.DocsViewMode.LIST);
+  );
+  if (id) view.setFileIds(id);
+  view.setMode(google.picker.DocsViewMode.LIST);
   if (folder) view.setIncludeFolders(true).setSelectFolderEnabled(true);
-  return new Promise<void>((resolve, reject) => {
+  return new Promise<string>((resolve, reject) => {
     const picker = new google.picker.PickerBuilder()
       .setAppId(client.split('-')[0])
       .setDeveloperKey(key)
@@ -55,7 +55,8 @@ export async function selectResource(
       .setCallback((result) => {
         if (result.action === google.picker.Action.PICKED) {
           picker.dispose();
-          if (result.docs?.[0]?.id === id) resolve();
+          const chosen = result.docs?.[0]?.id;
+          if (chosen && (!id || chosen === id)) resolve(chosen);
           else reject(Error('Wrong file'));
         } else if (result.action === google.picker.Action.CANCEL) {
           picker.dispose();

@@ -509,3 +509,107 @@
   justify-items: center;
   gap: 12px;
 }
+.overview {
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  margin: 16px 0;
+  padding: 14px;
+  background: var(--paper);
+}
+.overview summary,
+.equipment details summary {
+  cursor: pointer;
+  font-weight: 650;
+}
+.overview p {
+  font-size: 14px;
+  margin: 12px 0;
+}
+.overview-tabs,
+.team-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 10px 0;
+}
+.team-actions {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  background: var(--bg);
+  padding: 8px 0;
+}
+.team-actions button,
+.overview-tabs button {
+  border: 1px solid var(--line);
+  background: var(--paper);
+  flex: 1;
+  padding: 10px 6px;
+  font-size: 14px;
+}
+.team-actions button:last-child {
+  flex: 0 0 46px;
+}
+.team-actions button[aria-pressed='true'],
+.overview-tabs button[aria-pressed='true'] {
+  background: #ff7145;
+  color: #171717;
+}
+.bulk-list {
+  display: grid;
+  max-height: 230px;
+  overflow: auto;
+  gap: 5px;
+  margin: 10px 0;
+}
+.bulk-list button,
+.bulk-list label {
+  justify-content: flex-start;
+  text-align: left;
+  overflow-wrap: anywhere;
+  white-space: normal;
+  min-height: 44px;
+  background: var(--bg);
+  padding: 8px;
+  font-size: 14px;
+}
+.bulk-list label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.bulk-list input {
+  width: 20px;
+  flex-shrink: 0;
+}
+.eq-status small.danger,
+.overview .danger {
+  color: var(--danger);
+}
+@media print {
+  .equipment fieldset:has(.receipt) > :not(.receipt) {
+    display: none !important;
+  }
+  .equipment dialog .receipt .inspect-photo {
+    display: block !important;
+  }
+  .receipt .comparison {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+  .receipt img {
+    max-height: 50mm;
+  }
+}
+.connect-sheet {
+  border-top: 1px solid var(--line);
+  padding-top: 16px;
+}
+.connect-sheet button {
+  border: 1px solid var(--line);
+  background: var(--paper);
+}
+.connect-sheet small,
+.equipment fieldset > small {
+  line-height: 1.45;
+}

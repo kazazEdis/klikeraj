@@ -1,3 +1,6 @@
+import {dailyBackup} from './safety';
+import {reconcile as mergeChanges} from './reconcile';
+import {Overview} from './Overview';
 import Team from './Team';
 import {AccessPanel} from './AccessPanel';
 import {Labels, Scanner, Report, Directory} from './Field';
@@ -45,6 +48,11 @@ function PersonalEquipment() {
   const [busy, wait] = useState(false);
   const [error, fail] = useState('');
   const [token, setToken] = useState('');
+  useEffect(() => {
+    if (!token) return;
+    const timer = setTimeout(() => setToken(''), 55 * 60000);
+    return () => clearTimeout(timer);
+  }, [token]);
   const [online, setOnline] = useState(navigator.onLine);
   useEffect(() => {
     const update = () => setOnline(navigator.onLine);
@@ -85,6 +93,7 @@ function PersonalEquipment() {
     if (panel) ref.current?.showModal();
   }, [panel]);
   const [syncing, sync] = useState(false);
+  const [backupError, backupFailed] = useState(false);
   const [syncError, setSyncError] = useState('');
   const locked = useRef(false);
   useEffect(() => {
@@ -102,6 +111,13 @@ function PersonalEquipment() {
           return;
         }
         if (snapshot.dirty) {
+          if ((await version(token, link.id)) !== link.version) {
+            const remote = await pull(token, link.id);
+            const result = mergeChanges(snapshot, remote);
+            if (!result.merged) throw Error('Conflict');
+            set(await save(snapshot, result.merged, remote.photos));
+            return;
+          }
           const updated = await publish(token, snapshot);
           set(await save(snapshot, {...snapshot, link: updated, dirty: false}));
         } else if ((await version(token, link.id)) !== link.version) {
@@ -113,6 +129,13 @@ function PersonalEquipment() {
               incoming.photos,
             ),
           );
+        } else {
+          try {
+            await dailyBackup(token, snapshot);
+            backupFailed(false);
+          } catch {
+            backupFailed(true);
+          }
         }
         setSyncError('');
       } catch (e) {
@@ -155,14 +178,28 @@ function PersonalEquipment() {
     action()
       .catch((e) => {
         if (e?.message === '401') setToken('');
+        const message: Record<string, string> = {
+          '401': 'Google session expired. Sign in again.',
+          '403':
+            'Google denied access. Select the file in Drive and check that Sheets and Drive APIs are enabled.',
+          '404':
+            'File not available. Check the account and choose the spreadsheet in Google Drive.',
+          'Invalid URL': 'Paste a Google Sheets link or spreadsheet ID.',
+          Layout:
+            'Cannot read this Inventory tab. Check the headers or create a private spreadsheet. No existing tab was replaced.',
+          Cancelled: 'Selection cancelled.',
+          'Wrong file': 'Select the spreadsheet from the pasted link.',
+          '429': 'Google is busy. Wait a minute and try again.',
+        };
         fail(
-          e?.message === 'Owner only'
-            ? 'Only the owner can load a personal copy. Use your employee link.'
-            : e?.message === 'Stale'
-              ? 'This register changed in another tab. Reload before editing.'
-              : e?.message === 'Conflict'
-                ? 'The sheet changed. Back up your work and load the latest sheet.'
-                : failure,
+          message[e?.message] ??
+            (e?.message === 'Owner only'
+              ? 'Only the owner can load a personal copy. Use your employee link.'
+              : e?.message === 'Stale'
+                ? 'This register changed in another tab. Reload before editing.'
+                : e?.message === 'Conflict'
+                  ? 'The sheet changed. Back up your work and load the latest sheet.'
+                  : failure),
         );
       })
       .finally(() => wait(false));
@@ -197,7 +234,14 @@ function PersonalEquipment() {
       (!site || site === x.site) &&
       (!dueOnly || due(x)) &&
       (filter === 'All tools' || status(x) === filter) &&
-      [x.tag, x.model, x.serial, x.site, open.get(x.tag)?.worker]
+      [
+        x.tag,
+        x.model,
+        x.serial,
+        x.site,
+        x.reason && t(x.reason),
+        open.get(x.tag)?.worker,
+      ]
         .join(' ')
         .toLocaleLowerCase(lang)
         .includes(search.trim().toLocaleLowerCase(lang)),
@@ -274,6 +318,13 @@ function PersonalEquipment() {
           {t('Open spreadsheet')} ↗
         </a>
       )}
+      {backupError && (
+        <p role="alert">
+          {t(
+            'Drive backup failed. Export a local backup and check storage and permissions.',
+          )}
+        </p>
+      )}
       <div className="field-actions">
         {actions.map((title, i) => (
           <button
@@ -296,6 +347,23 @@ function PersonalEquipment() {
         >
           {t('Install app')}
         </button>
+      )}
+      {!!data.tools.length && (
+        <Overview
+          data={data}
+          select={(tag) => {
+            choose('All tools');
+            selectSite('');
+            limitDue(false);
+            find(tag);
+          }}
+        />
+      )}
+      {data.link && (
+        <small>
+          {t('Last transfer')} ·{' '}
+          {new Date(data.link.synced).toLocaleString(lang)}
+        </small>
       )}
       <div className="eq-filters">
         {filters.map((f) => (
@@ -389,7 +457,19 @@ function PersonalEquipment() {
                     </div>
                   </button>
                   <div className="eq-status" data-status={status(x)}>
-                    <b>{t(status(x))}</b>
+                    <b>{t(x.reason || status(x))}</b>
+                    {loan?.out.expected && (
+                      <small
+                        className={loan.out.expected < today ? 'danger' : ''}
+                      >
+                        {t(
+                          loan.out.expected < today
+                            ? 'Overdue'
+                            : 'Expected return',
+                        )}{' '}
+                        · {loan.out.expected}
+                      </small>
+                    )}
                     {loan ? (
                       <small>
                         {t('Held by')} {loan.worker} ·{' '}
@@ -488,7 +568,7 @@ function PersonalEquipment() {
               )}
               {tool &&
                 (panel.title === 'Return' || panel.title === 'Check out') && (
-                  <Inspect {...props} tool={tool} />
+                  <Inspect {...props} token={token} tool={tool} />
                 )}
               {tool && panel.title === 'History' && (
                 <Log

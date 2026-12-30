@@ -1,3 +1,4 @@
+import {metadata} from './metadata.ts';
 import {createHash} from 'node:crypto';
 import {mkdirSync, readFileSync, writeFileSync} from 'node:fs';
 import {join} from 'node:path';
@@ -15,7 +16,7 @@ function localize(home: string) {
     .replace('<html lang="en"', '<html lang="hr"')
     .replace(
       /<title>.*?<\/title>/s,
-      '<title>Besplatni online brojač | Klikeraj</title>',
+      '<title>Klikeraj – Besplatni online brojač i evidencija alata</title>',
     )
     .replace(
       'rel="canonical" href="https://klikeraj.com/"',
@@ -31,20 +32,16 @@ function localize(home: string) {
     )
     .replace(
       /name="description"\s+content="[^"]+"/,
-      'name="description" content="Broji ponavljanja, zadatke, bodove i zalihe. Postavi ciljeve, koristi brojač bez interneta i izvezi rezultate u CSV bez prijave."',
+      'name="description" content="Klikeraj je besplatni online brojač i evidencija alata. Broji bez interneta, izvezi CSV ili prati zaduženja opreme uz QR oznake i fotografije."',
     )
     .replace(
       'Keep multiple counts, set goals and export results on your phone or computer.',
       'Koristi više brojača, postavi ciljeve i izvezi rezultate na mobitelu ili računalu.',
     )
-    .replace(
-      '"url": "https://klikeraj.com/"',
-      '"url": "https://klikeraj.com/hr/"',
-    )
     .replace('Free online tally counter</h1>', 'Besplatni online brojač</h1>')
     .replace(
-      'Count multiple things at once with Klikeraj.',
-      'Broji više stvari odjednom uz Klikeraj.',
+      /<p id="intro">.*?<\/p>/s,
+      '<p id="intro">Broji bodove, ljude ili ponavljanja bez prijave i interneta. Prati alate, radnike i fotografije stanja u evidenciji opreme.</p>',
     )
     .replace(
       'Enable JavaScript to use the counters.',
@@ -67,6 +64,10 @@ export function offline(): Plugin {
       const home = readFileSync(join(dir, 'index.html'), 'utf8');
       writeFileSync(join(dir, 'hr/index.html'), localize(home));
 
+      for (const path of [...pages, '/hr/']) {
+        const file = join(dir, path, 'index.html');
+        writeFileSync(file, metadata(path, readFileSync(file, 'utf8')));
+      }
       const paths = [
         ...pages,
         '/hr/',

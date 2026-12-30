@@ -1,4 +1,4 @@
-import {fileId, sheetId, requireOwner} from './access';
+import {fileId, sheetId, requireOwner, inspectResource} from './access';
 export {sheetId} from './access';
 import {get, set} from 'idb-keyval';
 import {isObject, uid} from '../model';
@@ -125,33 +125,110 @@ async function upload(
   if (!transient) await set(cache, id);
   return id;
 }
+export async function identity(token: string) {
+  const response = await request(
+    token,
+    'https://www.googleapis.com/drive/v3/about?fields=user(emailAddress,permissionId)',
+  );
+  const {user} = await response.json();
+  const actor = user?.emailAddress || user?.permissionId;
+  if (typeof actor !== 'string' || !actor.trim() || actor.length > 254)
+    throw Error('Unavailable');
+  return actor.trim();
+}
+
+const marker = 'Klikeraj_Inventory_Head';
+// Sheets validates a batch atomically. Two writers cannot delete the same
+// named range ID or both create the initial range with the same name.
+export function rotateHead(
+  head: unknown,
+  count: number,
+  previous?: number,
+  tabId = 0,
+) {
+  const commands: object[] = [];
+  if (head !== undefined) {
+    if (
+      !isObject(head) ||
+      typeof head.namedRangeId !== 'string' ||
+      !isObject(head.range) ||
+      head.range.endRowIndex !== Number(previous) + 1
+    )
+      throw Error('Conflict');
+    commands.push({deleteNamedRange: {namedRangeId: head.namedRangeId}});
+  }
+  commands.push({
+    addNamedRange: {
+      namedRange: {
+        name: marker,
+        range: {
+          sheetId: tabId,
+          startRowIndex: count,
+          endRowIndex: count + 1,
+          startColumnIndex: 0,
+          endColumnIndex: 1,
+        },
+      },
+    },
+  });
+  return commands;
+}
 const tabs = ['Inventory'];
 // Only write to the dedicated tabs of workbooks created by this app.
-async function gridSizes(token: string, id: string) {
+async function workbook(token: string, id: string) {
   const response = await request(
     token,
     sheets +
       '/' +
       id +
-      '?fields=sheets(properties(sheetId,title,gridProperties(rowCount)))',
+      '?fields=sheets(properties(sheetId,title,gridProperties(rowCount))),namedRanges(namedRangeId,name,range),developerMetadata(metadataKey,metadataValue)',
   );
   const metadata: unknown = await response.json();
   if (!isObject(metadata) || !Array.isArray(metadata.sheets)) throw Error();
   const properties = metadata.sheets.map((tab: unknown) =>
     isObject(tab) ? tab.properties : undefined,
   );
-  return tabs.map((title, sheetId) => {
-    const tab = properties.find(
-      (x) => isObject(x) && x.sheetId === sheetId && x.title === title,
-    );
-    if (
-      !isObject(tab) ||
-      !isObject(tab.gridProperties) ||
-      typeof tab.gridProperties.rowCount !== 'number'
-    )
-      throw Error();
-    return tab.gridProperties.rowCount;
-  });
+  const head = metadata.namedRanges;
+  const named = Array.isArray(head)
+    ? head.find((x) => x.name === marker)
+    : undefined;
+  const meta = metadata.developerMetadata;
+  const folder = Array.isArray(meta)
+    ? meta.find((x) => x.metadataKey === 'KlikerajPhotoFolder')?.metadataValue
+    : undefined;
+  const tab = properties.find((x) => isObject(x) && x.title === 'Inventory');
+  if (!tab) {
+    if (named || folder) throw Error('Layout');
+    let tabId = 1;
+    while (properties.some((x) => isObject(x) && x.sheetId === tabId)) tabId++;
+    return {
+      missing: true,
+      tabId,
+      capacity: 1000,
+      head: undefined,
+      folder: undefined,
+    };
+  }
+  if (
+    !isObject(tab) ||
+    typeof tab.sheetId !== 'number' ||
+    !isObject(tab.gridProperties) ||
+    typeof tab.gridProperties.rowCount !== 'number'
+  )
+    throw Error('Layout');
+  return {
+    missing: false,
+    tabId: tab.sheetId,
+    capacity: tab.gridProperties.rowCount,
+    head: named,
+    folder,
+  };
+}
+export async function inspectWorkbook(token: string, id: string) {
+  if (!(await inspectResource(token, id, 'id'))) throw Error('Owner only');
+  const before = await version(token, id);
+  const info = await workbook(token, id);
+  return info.missing ? {id, version: before} : undefined;
 }
 export async function checkVersion(token: string, link: Link) {
   if ((await version(token, link.id)) !== link.version) throw Error('Conflict');
@@ -160,9 +237,16 @@ export async function publish(
   token: string,
   data: State,
   transient?: Photos,
+  uploaded = new Map<string, string>(),
+  destination?: {id: string; version: string},
 ): Promise<Link> {
   if (data.link && !transient) await requireOwner(token, data.link);
-  let id = data.link?.id;
+  if (
+    destination &&
+    (data.link || !(await inspectResource(token, destination.id, 'id')))
+  )
+    throw Error('Owner only');
+  let id = data.link?.id ?? destination?.id;
   let folder = data.link?.folder;
   if (!folder) {
     const created = await (
@@ -192,30 +276,82 @@ export async function publish(
     id = String(result.spreadsheetId);
   }
   if (data.link) await checkVersion(token, data.link);
-  const sizes = await gridSizes(token, id);
+  const {capacity, head, tabId, missing} = await workbook(token, id);
+  if (missing !== !!destination) throw Error('Layout');
   const files: Record<string, string> = Object.create(null);
   for (const key of photoKeys(data)) {
     files[key] =
-      data.link?.files[key] ?? (await upload(token, folder, key, transient));
+      data.link?.files[key] ??
+      uploaded.get(key) ??
+      (await upload(token, folder, key, transient));
+    if (transient?.has(key)) uploaded.set(key, files[key]);
   }
   const history = data.rows ?? upgrade(data);
   const requests = sheetUpdates(
     history,
     folder,
     files,
-    sizes[0],
+    capacity,
     data.link?.count,
+    !head,
+    tabId,
   );
   if (!requests.length && data.link) return data.link;
+  if (destination) {
+    if ((await version(token, id)) !== destination.version)
+      throw Error('Conflict');
+    requests.unshift({
+      addSheet: {
+        properties: {
+          sheetId: tabId,
+          title: 'Inventory',
+          gridProperties: {
+            rowCount: capacity,
+            columnCount: 26,
+            frozenRowCount: 1,
+          },
+        },
+      },
+    });
+  }
+  if (!data.link)
+    requests.push({
+      createDeveloperMetadata: {
+        developerMetadata: {
+          metadataKey: 'KlikerajPhotoFolder',
+          metadataValue: folder,
+          visibility: 'DOCUMENT',
+          location: {spreadsheet: true},
+        },
+      },
+    });
   if (data.link) await checkVersion(token, data.link);
-  await request(token, sheets + '/' + id + ':batchUpdate', {requests});
+  requests.push(...rotateHead(head, history.length, data.link?.count, tabId));
+  try {
+    await request(token, sheets + '/' + id + ':batchUpdate', {requests});
+  } catch (e) {
+    if (e instanceof Error && e.message === '400' && data.link)
+      throw Error('Conflict');
+    throw e;
+  }
+  const written = await version(token, id);
+  const confirmed = await readTable(token, id, folder);
+  if (confirmed.data.rows.length !== history.length) throw Error('Conflict');
+  checkHistory(
+    {
+      ...data,
+      rows: history,
+      link: {id, folder, files, synced: '', version: written},
+    },
+    confirmed,
+  );
   return {
     id,
     folder,
     files,
-    version: await version(token, id),
+    version: written,
     synced: new Date().toISOString(),
-    count: data.rows?.length,
+    count: history.length,
   };
 }
 
@@ -227,6 +363,8 @@ export function sheetUpdates(
   files: Record<string, string>,
   capacity: number,
   count = 0,
+  oldHeader = false,
+  tabId = 0,
 ) {
   if (count > history.length) throw Error('Conflict');
   if (count === history.length && count) return [];
@@ -235,7 +373,7 @@ export function sheetUpdates(
   if (rows.length > capacity)
     updates.push({
       appendDimension: {
-        sheetId: 0,
+        sheetId: tabId,
         dimension: 'ROWS',
         length: rows.length - capacity,
       },
@@ -243,7 +381,7 @@ export function sheetUpdates(
   function write(rowIndex: number, columnIndex: number, values: string[][]) {
     updates.push({
       updateCells: {
-        start: {sheetId: 0, rowIndex, columnIndex},
+        start: {sheetId: tabId, rowIndex, columnIndex},
         fields: 'userEnteredValue',
         rows: values.map((row) => ({
           values: row.map((stringValue) => ({userEnteredValue: {stringValue}})),
@@ -251,6 +389,7 @@ export function sheetUpdates(
       },
     });
   }
+  if (oldHeader && count) write(0, 0, [columns]);
   if (count) {
     const changed = new Set(history.slice(count).map((row) => row.tag));
     for (let i = count - 1; i >= 0 && changed.size; i--) {
@@ -263,7 +402,7 @@ export function sheetUpdates(
     updates.push({
       autoResizeDimensions: {
         dimensions: {
-          sheetId: 0,
+          sheetId: tabId,
           dimension: 'COLUMNS',
           startIndex: 0,
           endIndex: columns.length,
@@ -291,15 +430,20 @@ function table(raw: unknown, header: string[]) {
     return header.map((_, i) => String(row[i] ?? ''));
   });
 }
-export function parseSheet(raw: unknown) {
+export function parseSheet(raw: unknown, emptyFolder?: string) {
   if (!isObject(raw) || !Array.isArray(raw.valueRanges)) throw Error();
   const source = raw.valueRanges[0];
   const legacy =
     isObject(source) &&
     Array.isArray(source.values) &&
-    source.values[0]?.length === 14;
-  const values = table(source, legacy ? columns.slice(0, 14) : columns);
-  const folder = values[0]?.[13];
+    [14, 20].includes(source.values[0]?.length);
+  const values = table(
+    source,
+    legacy && Array.isArray(source.values)
+      ? columns.slice(0, source.values[0].length)
+      : columns,
+  );
+  const folder = values.length ? values[0]?.[13] : emptyFolder;
   if (!folder || !fileId.test(folder)) throw Error();
   const rows = values.map(
     ([
@@ -323,6 +467,9 @@ export function parseSheet(raw: unknown) {
       cost,
       additional,
       signatureURL,
+      expected,
+      actor,
+      reason,
     ]) => {
       function fileKey(link: string) {
         const key = link.match(
@@ -349,7 +496,10 @@ export function parseSheet(raw: unknown) {
         model,
         serial,
         event,
-        hold: status === 'Hold',
+        hold: status === 'Hold' || !!reason,
+        reason: reason || undefined,
+        expected: expected || undefined,
+        actor: actor || undefined,
         site,
         serviced,
         due,
@@ -398,6 +548,18 @@ export function checkHistory(
       throw Error('Conflict');
   }
 }
+async function readTable(token: string, id: string, emptyFolder?: string) {
+  const response = await request(
+    token,
+    sheets + '/' + id + '/values:batchGet?ranges=Inventory!A:W',
+  );
+  const raw = await response.json();
+  try {
+    return parseSheet(raw, emptyFolder);
+  } catch {
+    throw Error('Layout');
+  }
+}
 export async function pull(
   token: string,
   input: string,
@@ -406,12 +568,9 @@ export async function pull(
 ) {
   const id = sheetId(input);
   const before = await version(token, id);
-  await gridSizes(token, id);
-  const response = await request(
-    token,
-    sheets + '/' + id + '/values:batchGet?ranges=Inventory!A:T',
-  );
-  const incoming = parseSheet(await response.json());
+  const info = await workbook(token, id);
+  if (info.missing) throw Error('Layout');
+  const incoming = await readTable(token, id, info.folder);
   if (previous) checkHistory(previous, incoming);
   const {data, folder} = incoming;
   if (!teamFolder) await requireOwner(token, {id, folder});
@@ -446,7 +605,7 @@ export async function pull(
       files,
       version: before,
       synced: new Date().toISOString(),
-      count: incoming.legacy ? undefined : data.rows.length,
+      count: data.rows.length,
     },
   };
 }

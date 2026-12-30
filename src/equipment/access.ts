@@ -9,7 +9,7 @@ export function sheetId(input: string) {
       .trim()
       .match(/^https:\/\/docs\.google\.com\/spreadsheets\/d\/([\w-]+)/)?.[1] ??
     input.trim();
-  if (!fileId.test(id)) throw Error();
+  if (!fileId.test(id)) throw Error('Invalid URL');
   return id;
 }
 

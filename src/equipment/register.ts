@@ -3,7 +3,14 @@ import {isObject, oneOf} from '../model';
 
 export const conditions = ['Good', 'Worn', 'Damaged'] as const;
 export type Condition = (typeof conditions)[number];
+export const reasons = [
+  'Under repair',
+  'Missing',
+  'Stolen',
+  'Damaged',
+] as const;
 export interface Tool {
+  reason?: (typeof reasons)[number];
   tag: string;
   model: string;
   serial: string;
@@ -14,6 +21,8 @@ export interface Tool {
   cost?: string;
 }
 export interface Inspection {
+  expected?: string;
+  actor?: string;
   time: string;
   condition: Condition;
   note: string;
@@ -70,14 +79,16 @@ function inspection(value: unknown): value is Inspection {
     oneOf(conditions, value.condition) &&
     field(value.note, 500, true) &&
     validMedia(value) &&
+    validDetails(value) &&
     typeof value.photo === 'string' &&
     /^[a-zA-Z0-9_-]{0,150}$/.test(value.photo)
   );
 }
 export function validDetails(x: Record<string, unknown>) {
   return (
+    (x.reason === undefined || oneOf(reasons, x.reason)) &&
     (x.site === undefined || field(x.site, 100, true)) &&
-    [x.serviced, x.due].every(
+    [x.serviced, x.due, x.expected].every(
       (day) =>
         day === undefined ||
         day === '' ||
@@ -95,6 +106,7 @@ export function validMedia(x: Record<string, unknown>) {
   const key = (value: unknown) =>
     typeof value === 'string' && /^[a-zA-Z0-9_-]{1,150}$/.test(value);
   return (
+    (x.actor === undefined || field(x.actor, 254)) &&
     (x.extra === undefined ||
       (Array.isArray(x.extra) && x.extra.length <= 5 && x.extra.every(key))) &&
     (x.signature === undefined || key(x.signature))
@@ -107,6 +119,7 @@ function validTool(x: unknown): x is Tool {
     field(x.model, 100) &&
     field(x.serial, 100, true) &&
     validDetails(x) &&
+    (!x.reason || x.hold === true) &&
     typeof x.hold === 'boolean'
   );
 }
@@ -149,6 +162,7 @@ export function handoff(
 ): Register {
   const loan = openLoans(data).get(tool.tag);
   if (
+    (check.condition === 'Damaged' && !check.photo) ||
     Boolean(loan) !== returning ||
     (!returning && (tool.hold || check.condition === 'Damaged'))
   )
@@ -158,7 +172,11 @@ export function handoff(
     : [...data.loans, {tag: tool.tag, worker: worker.trim(), out: check}];
   const tools =
     check.condition === 'Damaged'
-      ? data.tools.map((t) => (t.tag === tool.tag ? {...t, hold: true} : t))
+      ? data.tools.map((t) =>
+          t.tag === tool.tag
+            ? {...t, hold: true, reason: 'Damaged' as const}
+            : t,
+        )
       : data.tools;
   return validateRegister({loans, tools});
 }
@@ -211,6 +229,8 @@ export const toolHead = [
   'Last service',
   'Next inspection',
   'Cost EUR',
+  'Hold reason',
+  'Expected return',
 ];
 export const loanHead = [
   'Tag',
@@ -227,6 +247,9 @@ export const loanHead = [
   'Signature out',
   'Extra photos in',
   'Signature in',
+  'Expected return',
+  'Issued by',
+  'Returned by',
 ];
 export function rowsFor(data: Register, photo: (key: string) => string) {
   const open = openLoans(data);
@@ -251,6 +274,8 @@ export function rowsFor(data: Register, photo: (key: string) => string) {
           t.serviced,
           t.due,
           t.cost,
+          t.reason,
+          loan?.out.expected,
         ];
       }),
     ],
@@ -265,6 +290,9 @@ export function rowsFor(data: Register, photo: (key: string) => string) {
         l.out.signature ? photo(l.out.signature) : '',
         l.back?.extra?.map(photo).join(' '),
         l.back?.signature ? photo(l.back.signature) : '',
+        l.out.expected,
+        l.out.actor,
+        l.back?.actor,
       ]),
     ],
   ];

@@ -1,5 +1,6 @@
 import {useEffect, useRef, useState} from 'react';
 import {useLocale} from '../locale';
+import {localDay} from '../model';
 import Icon from '../Icon';
 import {inspectResource, teamLink, type Resources} from './access';
 import {
@@ -12,6 +13,7 @@ import {
   version,
 } from './google';
 import {openLoans, type State, type Tool} from './register';
+import {reconcile} from './reconcile';
 import {evolve, project} from './history';
 import {TeamMode} from './Media';
 import {Scanner} from './Field';
@@ -48,6 +50,7 @@ export default function Team() {
   const [data, set] = useState<State>();
   const [tool, choose] = useState<Tool>();
   const [scan, scanning] = useState(false);
+  const [filter, filterBy] = useState<'Check out' | 'Return'>();
   const [query, find] = useState('');
   const [notice, notify] = useState('');
   const dialog = useRef<HTMLDialogElement>(null);
@@ -62,6 +65,7 @@ export default function Team() {
     generation.current++;
     setToken('');
     set(undefined);
+    filterBy(undefined);
     find('');
     notify('');
     pick(undefined);
@@ -88,6 +92,29 @@ export default function Team() {
     if (tool || scan) dialog.current?.showModal();
   }, [tool, scan]);
 
+  useEffect(() => {
+    if (!token) return;
+    const expires = Date.now() + 55 * 60000;
+    let idle = Date.now() + 10 * 60000;
+    function check() {
+      if (Date.now() >= Math.min(idle, expires))
+        lock('Session expired. Sign in again.');
+    }
+    function activity() {
+      check();
+      idle = Date.now() + 10 * 60000;
+    }
+    const timer = setInterval(check, 5000);
+    window.addEventListener('focus', check);
+    window.addEventListener('pointerdown', activity, true);
+    window.addEventListener('keydown', activity, true);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener('focus', check);
+      window.removeEventListener('pointerdown', activity, true);
+      window.removeEventListener('keydown', activity, true);
+    };
+  }, [token]);
   // Shared registers never enter the personal IndexedDB or its recovery points.
   useEffect(() => {
     if (!token || !data?.link || !resources || busy) return;
@@ -97,7 +124,7 @@ export default function Team() {
       try {
         await verify(token, link);
         const changed = (await version(token, link.id)) !== link.version;
-        if (!live || !changed) return;
+        if (!live || !changed || tool) return;
         const next = await openTeam(token, link);
         if (live) {
           close();
@@ -116,7 +143,7 @@ export default function Team() {
       clearInterval(timer);
       window.removeEventListener('focus', check);
     };
-  }, [token, data, resources, busy]);
+  }, [token, data, resources, busy, tool]);
 
   function run(
     action: () => Promise<void>,
@@ -227,7 +254,41 @@ export default function Team() {
     await verify(token, linked);
     if (id !== generation.current) return;
     const rows = evolve(current, next);
-    const saved = await publish(token, {...current, ...project(rows)}, photos);
+    const pending = {...current, ...project(rows)};
+    const uploaded = new Map<string, string>();
+    let candidate: State = pending;
+    let saved;
+    // Keep the original baseline. Only replay on tags no other writer touched.
+    for (let attempt = 0; attempt < 3; attempt++) {
+      try {
+        saved = await publish(token, candidate, photos, uploaded);
+        break;
+      } catch (e) {
+        if (!(e instanceof Error) || e.message !== 'Conflict') throw e;
+        await verify(token, linked);
+        const remote = await pull(token, linked.id, undefined, linked.folder);
+        if (id !== generation.current) return;
+        const edits = rows.slice(linked.count);
+        if (
+          edits.length &&
+          edits.every((edit) => remote.data.rows.some((v) => v.id === edit.id))
+        ) {
+          saved = remote.link;
+          break;
+        }
+        const result = reconcile(pending, remote);
+        if (result.conflicts || attempt === 2) {
+          set({...current, ...remote.data, link: remote.link});
+          close();
+          notify(
+            'Not saved. Another employee updated the register. Check the current holder.',
+          );
+          return;
+        }
+        candidate = result.merged;
+      }
+    }
+    if (!saved) throw Error('Conflict');
     if (id !== generation.current) return;
     // Refresh from the sheet so new images use Drive IDs and no JPEGs remain in state.
     let updated;
@@ -245,11 +306,16 @@ export default function Team() {
     }
   }
   const open = openLoans(data);
-  const tools = data.tools.filter((x) =>
-    [x.tag, x.model, x.serial, x.site, open.get(x.tag)?.worker]
-      .join(' ')
-      .toLowerCase()
-      .includes(query.trim().toLowerCase()),
+  const tools = data.tools.filter(
+    (x) =>
+      (!filter ||
+        (filter === 'Return'
+          ? open.has(x.tag)
+          : !open.has(x.tag) && !x.hold)) &&
+      [x.tag, x.model, x.serial, x.site, open.get(x.tag)?.worker]
+        .join(' ')
+        .toLowerCase()
+        .includes(query.trim().toLowerCase()),
   );
   return (
     <TeamMode.Provider value={true}>
@@ -261,12 +327,28 @@ export default function Team() {
           </div>
           <div className="eq-buttons">
             <button onClick={() => lock('')}>{t('End Google session')}</button>
-            <button className="primary" onClick={() => scanning(true)}>
-              <Icon name="focus" />
-              {t('Scan QR')}
-            </button>
           </div>
         </div>
+        <div className="team-actions">
+          {(['Check out', 'Return'] as const).map((f) => (
+            <button
+              key={f}
+              aria-pressed={filter === f}
+              onClick={() => filterBy(filter === f ? undefined : f)}
+            >
+              {t(f)} ·{' '}
+              {f === 'Return'
+                ? open.size
+                : data.tools.filter((x) => !x.hold && !open.has(x.tag)).length}
+            </button>
+          ))}
+          <button aria-label={t('Scan QR')} onClick={() => scanning(true)}>
+            <Icon name="focus" />
+          </button>
+        </div>
+        <small>
+          {t('Last transfer')} · {new Date(linked.synced).toLocaleString()}
+        </small>
         {notice && <p role="status">{t(notice)}</p>}
         <label className="eq-search">
           <Icon name="search" />
@@ -294,8 +376,23 @@ export default function Team() {
                 </div>
                 <div className="eq-status">
                   <b>
-                    {loan ? loan.worker : t(x.hold ? 'On hold' : 'Available')}
+                    {loan && x.reason && t(x.reason) + ' · '}
+                    {loan
+                      ? loan.worker
+                      : t(x.reason || (x.hold ? 'On hold' : 'Available'))}
                   </b>
+                  {loan?.out.expected && (
+                    <small
+                      className={loan.out.expected < localDay() ? 'danger' : ''}
+                    >
+                      {t(
+                        loan.out.expected < localDay()
+                          ? 'Overdue'
+                          : 'Expected return',
+                      )}{' '}
+                      · {loan.out.expected}
+                    </small>
+                  )}
                 </div>
                 <button
                   className={loan ? 'eq-return' : 'eq-issue'}
@@ -325,12 +422,14 @@ export default function Team() {
               </div>
               <fieldset disabled={busy}>
                 {tool ? (
-                  <Inspect {...{tool, data, commit, run}} />
+                  <Inspect {...{tool, data, commit, run, token}} />
                 ) : (
                   <Scanner
                     select={(tag) => {
                       const x = data.tools.find(
-                        (y) => y.tag === tag && !y.hold,
+                        (y) =>
+                          y.tag.toUpperCase() === tag.toUpperCase() &&
+                          (!y.hold || open.has(y.tag)),
                       );
                       if (!x) return false;
                       choose(x);

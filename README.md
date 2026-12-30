@@ -12,7 +12,7 @@ Run `npm run build` and serve the entire `build/` directory from the domain root
 
 For [Cloudflare Pages](https://developers.cloudflare.com/pages/configuration/build-image/), use build system v3, the repository root, automatic dependency installation, build command `npm run build` and output directory `build`. Pages reads `.node-version` at the root. Check for a conflicting `NODE_VERSION` override in both production and preview settings. Leave `SKIP_DEPENDENCY_INSTALL` unset. Check the repository connection and production branch in Pages before merging.
 
-The sitemap and canonical tags assume https://klikeraj.com/. After publishing, check the previously submitted sitemap at https://klikeraj.com/sitemap.xml in Google Search Console. It contains 22 URLs, eleven per language. Track impressions and clicks by page and query.
+The sitemap and canonical tags assume https://klikeraj.com/. After publishing, check the previously submitted sitemap at https://klikeraj.com/sitemap.xml in Google Search Console. It contains 26 URLs, thirteen per language. Track impressions and clicks by page and query.
 
 ## Modes and localization
 
@@ -48,13 +48,15 @@ Record a worker or crew at checkout. Each inspection has a timestamp, condition,
 4. Set `VITE_GOOGLE_CLIENT_ID` in Cloudflare Pages → klikeraj → Settings → Variables and Secrets for Production, then rebuild. For development put that variable in `.env.local` and restart Vite. Never put a client secret or refresh token in frontend code, build variables or chat.
 5. Sign in, create a private spreadsheet and save its URL. On a second device use the same Google account and client, paste the app-created spreadsheet URL and load it.
 
+An empty register can create a private spreadsheet. To use an existing workbook, choose it with Picker or paste its URL. Confirm before creating a new Inventory tab. The app preserves other tabs, but Drive permissions apply to the entire workbook. Never share a workbook containing unrelated confidential information. The URL grants no access on its own.
+
 ### Sharing one equipment register
 
 Each register has its own administrator. Use a single Google account that owns both the spreadsheet and the photo folder in My Drive. Keep both in private locations. Shared drives do not have individual owners.
 
 1. Open Equipment → Google Sheets, sign in and create or load your register. Close the dialog and wait for sync.
 2. Open Share, enter an employee’s Google account and choose Grant access. Review existing access first. Remove any domain, group or public links in Drive. If one file is already shared with the employee, review the existing permission in Drive before changing it.
-3. Choose Email invitation to open a draft in your email app, or Copy link and send it privately. The link identifies the sheet and folder. Google checks access to both. The employee signs in, selects the shared resources if prompted and can scan, check out or return tools with condition photos. Use one editor at a time.
+3. Choose Email invitation to open a draft in your email app, or Copy link and send it privately. The link identifies the sheet and folder. Google checks access to both. The employee signs in, selects the shared resources if prompted and can scan, check out or return tools with condition photos.
 4. Choose Share → Revoke to remove direct permissions on both resources. Review any partial failures and inherited or separate grants in Drive. The employee view checks access before saving, on focus and every 20 seconds while active and idle. It clears on loss of access or connectivity. It does not save the register in local equipment storage.
 5. After migration, invite staff to the new inventory and remove access to the old one separately.
 
@@ -66,7 +68,7 @@ For first-time file selection, enable [Google Picker API](https://console.cloud.
 
 IndexedDB and Google Sheets use one SCD Type 2 table. Each tag has one current row. Each registration, edit, issue or return closes the previous version and opens another. Read the Person column on the current row to find the holder. A return clears the holder. The app builds the two CSV reports and paired inspections from those versions. Keep the Inventory sheet headers and row order intact. Use Klikeraj to change the data. Equipment v1 backups migrate locally using the earliest recorded handoff, or import time if none exists. Link a fresh spreadsheet for legacy two-tab registers.
 
-With the equipment view open, online and signed in, the app pushes pending changes shortly after each save, retries on reconnect and checks for remote changes every 30 seconds. Close open dialogs to resume sync. Reloading or token expiry requires signing in again. The app checks the Drive version before each write. Use one editor at a time because Sheets does not provide transactional conflict resolution. If both copies changed, export a full local backup before loading the remote register. Use Merge independent changes for edits on distinct tags.
+With the equipment view open, online and signed in, the app pushes pending changes shortly after each save, retries on reconnect and checks for remote changes every 30 seconds. Close open dialogs to resume sync. Reloading or token expiry requires signing in again. The app checks the Drive version before each write. In one Sheets batch, the app replaces a named range called Klikeraj_Inventory_Head, closes previous intervals and writes new rows. Do not edit that range manually. Employee sessions retry independent changes and refresh after a conflicting handoff. This coordination only works between updated clients. Direct spreadsheet edits can bypass it. If both copies changed, export a full local backup before loading the remote register. Use Merge independent changes for edits on distinct tags.
 
 Google Sheets → Migrate to another Drive prompts for the destination account and copies the local register into a new spreadsheet and private Drive photo folder. Load the latest register first, verify the current holder and download a backup. The app uploads the local JPEGs, rewrites every photo URL and switches connections only after the new sheet saves. The original remains intact. Other devices need the new URL and access to the destination account. A failed transfer can leave partial files in Drive. Sharing a sheet does not automatically grant access to photos. Ending the Google session clears the in-memory token. To revoke access use [Google account connections](https://myaccount.google.com/connections).
 
@@ -76,6 +78,16 @@ Open `/equipment/` or `/hr/equipment/`. QR labels encode a public URL containing
 
 The directory keeps saved names on this browser. Recorded worker names travel with handoffs. Edit a tool to change sites, log its latest service date and cost in euros, and set its next inspection reminder. History preserves previous entries. Each inspection supports six images and a signature. The register keeps ten local recovery points including referenced images. Restoring disconnects the linked sheet. Storage eviction or clearing site data also deletes recovery points. Export independent backups regularly.
 
-Cloud sync adds new versions and closes superseded intervals. A legacy 14-column sheet is upgraded on its first updated save. On a conflict use Google Sheets → Merge independent changes. It checks the common history, downloads a backup and combines disjoint edits. If both copies changed the same tag, export the register, review the conflicting tags with the other operator, then explicitly load the authoritative sheet and re-enter corrections. Automatic merging cannot guarantee concurrent write isolation. Google may require an interactive sign-in after token expiry. Offline edits stay local until reconnected.
+Cloud sync adds new versions and closes superseded intervals. A legacy 14- or 20-column sheet is upgraded on its first updated save. On a conflict use Google Sheets → Merge independent changes. It checks the common history, downloads a backup and combines disjoint edits. If both copies changed the same tag, export the register, review the conflicting tags with the other operator, then explicitly load the authoritative sheet and re-enter corrections. Automatic merging cannot guarantee concurrent write isolation. Google may require an interactive sign-in after token expiry. Offline edits stay local until reconnected.
 
 Before opening OAuth to external users, verify the production origin and production client ID, test with a Google test account and a second destination account, and review the published privacy and terms pages for your jurisdiction. Use the site’s privacy and terms URLs in Google Auth Platform. Never deploy a client secret.
+
+### Audit and backups
+
+Online handoffs record the signed-in Drive email or permission ID separately from the holder. Local offline records can lack an operator. Employee sessions clear after ten minutes of inactivity or 55 minutes in total. Personal data stays in browser storage after sign-out. Use separate device profiles.
+
+Google Sheets → Daily Drive backups is optional. On the first successful idle sync each day this browser rotates three owner JSON files including photos in My Drive. Download and restore via Import & export. A closed browser cannot run a scheduled job. The app refuses to overwrite shared or trashed backup files. Check ownership from Share and save a backup before removing staff. Original images can still belong to their uploaders.
+
+### Search verification
+
+Run npm run build and npm run check:seo. The second command checks the generated pages, sitemap, linked languages, unique titles and descriptions, structured data and internal navigation. In production, verify crawler access at the CDN and track the Klikeraj query in Search Console. Search engines choose rankings and citations independently.

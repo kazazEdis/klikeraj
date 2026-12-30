@@ -1,3 +1,4 @@
+import {inspectEvidence} from './safety';
 import {pickerEnabled} from './picker';
 import {useEffect, useState} from 'react';
 import {useLocale} from '../locale';
@@ -17,6 +18,8 @@ export function AccessPanel({
   const [list, set] = useState<AccessList>();
   const [failed, fail] = useState(false);
   const [message, notify] = useState('');
+  const [audit, report] =
+    useState<Awaited<ReturnType<typeof inspectEvidence>>>();
   const [email, enter] = useState('');
   const url = inviteUrl(link, lang);
   useEffect(() => {
@@ -70,6 +73,11 @@ export function AccessPanel({
       </p>
       <small>
         {t(
+          'Sharing includes every tab in this spreadsheet. Use a separate workbook for private data.',
+        )}
+      </small>
+      <small>
+        {t(
           'Granting access turns off editor sharing for both resources. Send the link privately after granting access.',
         )}
       </small>
@@ -113,6 +121,33 @@ export function AccessPanel({
         </form>
       )}
       {message && <b role="status">{t(message)}</b>}
+      <details>
+        <summary>{t('Photo ownership')}</summary>
+        <small>
+          {t(
+            'Before removing an employee, sync and export a full backup with photos. Employees may own uploads and delete them later.',
+          )}
+        </small>
+        <button
+          onClick={() =>
+            run(
+              async () => report(await inspectEvidence(token, link)),
+              'Could not verify files. Check Google Drive.',
+            )
+          }
+        >
+          {t('Check photos and signatures')}
+        </button>
+        {audit && (
+          <p role="status">
+            {t('Files checked')} · {audit.total}
+            <br />
+            {t('Owned by others')} · {audit.external}
+            <br />
+            {t('Missing or outside the folder')} · {audit.unavailable}
+          </p>
+        )}
+      </details>
       <h3>
         {t('Direct access')} · {list.members.length}
       </h3>

@@ -489,7 +489,7 @@ export default function App() {
     <>
       <header>
         <div className="wrap row">
-          <a className="logo" href="/">
+          <a className="logo" href={lang === 'hr' ? '/hr/' : '/'}>
             <img src="/favicon.svg" width="36" height="36" alt="" />
             Klikeraj
           </a>

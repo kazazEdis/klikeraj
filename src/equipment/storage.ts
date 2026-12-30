@@ -85,21 +85,21 @@ export function validPhoto(data: unknown): data is string {
     /^data:image\/jpeg;base64,\/9j\/[A-Za-z0-9+/]+=*$/.test(data)
   );
 }
-export async function backup(data: State) {
+export async function archive(data: State) {
   const photos: Record<string, string> = Object.create(null);
   for (const key of photoKeys(data)) {
     const image = await readPhoto(key);
     if (!validPhoto(image)) throw Error();
     photos[key] = image;
   }
-  download(
-    'equipment.json',
-    JSON.stringify({
-      format: 'equipment-v2',
-      rows: data.rows ?? upgrade(data),
-      photos,
-    }),
-  );
+  return JSON.stringify({
+    format: 'equipment-v2',
+    rows: data.rows ?? upgrade(data),
+    photos,
+  });
+}
+export async function backup(data: State) {
+  download('equipment.json', await archive(data));
 }
 export function unpack(raw: unknown) {
   if (

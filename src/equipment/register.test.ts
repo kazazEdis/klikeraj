@@ -1,5 +1,5 @@
 import {reconcile} from './reconcile';
-import {sheetUpdates} from './google';
+import {rotateHead, sheetUpdates} from './google';
 import {photoKeys} from './register';
 import {evolve, project, upgrade, tableRows} from './history';
 import {expect, test} from 'vitest';
@@ -226,4 +226,93 @@ test('independent tool edits merge while conflicting custody stays unresolved', 
     {updateCells: {start: {rowIndex: 4, columnIndex: 0}}},
   ]);
   expect(sheetUpdates(combined.rows, link.folder, {}, 1000, 4)).toEqual([]);
+});
+
+test('serializes expected dates and Google operators separately from the holder', () => {
+  const check = {
+    ...out,
+    actor: 'admin@example.org',
+    expected: '2026-03-05',
+    photo: '',
+  };
+  const current = handoff(start, tools[0], 'Ivan', check, false);
+  const values = tableRows(upgrade(current), 'folder-000001', {});
+  const restored = parseSheet({valueRanges: [{values}]}).data;
+  expect(restored.loans[0]).toMatchObject({worker: 'Ivan', out: check});
+  const old = values.map((row) => row.slice(0, 20));
+  const legacy = parseSheet({valueRanges: [{values: old}]});
+  expect(legacy.legacy).toBe(true);
+  expect(legacy.data.loans[0].worker).toBe('Ivan');
+  expect(legacy.data.loans[0].out.expected).toBeUndefined();
+  expect(() =>
+    handoff(current, tools[0], 'Ivan', {...back, photo: ''}, true),
+  ).toThrow();
+  expect(openLoans(current).size).toBe(1);
+});
+
+test('missing tools retain custody until returned and cannot be reissued', () => {
+  const held = {
+    ...issued,
+    tools: [{...tools[0], hold: true, reason: 'Missing' as const}, tools[1]],
+  };
+  const rows = upgrade(held);
+  const values = tableRows(rows, 'folder-000001', {
+    'out-photo-1': 'drive-photo-01',
+  });
+  const current = parseSheet({valueRanges: [{values}]}).data;
+  expect(current.tools[0].reason).toBe('Missing');
+  expect(openLoans(current).get('01')?.worker).toBe('Crew A');
+  expect(() =>
+    handoff(current, current.tools[0], 'Other', out, false),
+  ).toThrow();
+});
+test('a stale sheet head fails before writing, and rotation addresses the exact previous ID', () => {
+  const head = {namedRangeId: 'previous', range: {endRowIndex: 11}};
+  expect(() => rotateHead(head, 12, 9)).toThrow('Conflict');
+  expect(rotateHead(head, 12, 10)).toMatchObject([
+    {deleteNamedRange: {namedRangeId: 'previous'}},
+    {
+      addNamedRange: {
+        namedRange: {
+          name: 'Klikeraj_Inventory_Head',
+          range: {startRowIndex: 12, endRowIndex: 13},
+        },
+      },
+    },
+  ]);
+});
+
+test('supports an empty register and retains its photo folder without a placeholder tool', () => {
+  const values = tableRows([], 'folder-000001', {});
+  const result = parseSheet({valueRanges: [{values}]}, 'folder-000001');
+  expect(result.data.tools).toEqual([]);
+  expect(result.folder).toBe('folder-000001');
+  expect(() => parseSheet({valueRanges: [{values}]})).toThrow();
+  expect(
+    sheetId(
+      'https://docs.google.com/spreadsheets/d/example-file-001/edit?pli=1&gid=0#gid=0',
+    ),
+  ).toBe('example-file-001');
+  expect(() =>
+    sheetId('https://example.com/spreadsheets/d/example-file-001/edit'),
+  ).toThrow();
+});
+
+test('only writes to the selected Inventory tab when another tab has ID zero', () => {
+  const updates = sheetUpdates(
+    upgrade(start),
+    'folder-000001',
+    {},
+    1000,
+    0,
+    false,
+    12,
+  );
+  expect(updates).toMatchObject([
+    {updateCells: {start: {sheetId: 12}}},
+    {autoResizeDimensions: {dimensions: {sheetId: 12}}},
+  ]);
+  expect(rotateHead(undefined, 2, undefined, 12)).toMatchObject([
+    {addNamedRange: {namedRange: {range: {sheetId: 12}}}},
+  ]);
 });

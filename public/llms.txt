@@ -1,0 +1,17 @@
+# Klikeraj
+
+> Klikeraj is a free English and Croatian browser app for tally counters and construction tool checkout. Personal counters work offline after the first visit and do not require a Google account.
+
+## Official guides
+
+- [Klikeraj](https://klikeraj.com/): Count scores, visitors, habits and repetitions, then export results.
+- [Getting started](https://klikeraj.com/guides/): Using multiple counters, local storage, backups and exports.
+- [Tool tracking](https://klikeraj.com/tool-tracking/): QR labels, custody, photos and shift reports. Shared inventories use Google Sheets and Drive and require an internet connection.
+- [Privacy](https://klikeraj.com/privacy/): Local and shared data, account permissions and retention.
+
+## Hrvatski
+
+- [Klikeraj](https://klikeraj.com/hr/): Besplatni online brojač i evidencija alata.
+- [Vodiči](https://klikeraj.com/hr/guides/): Brojanje, izvoz i povezivanje Google tablica.
+- [Praćenje alata](https://klikeraj.com/hr/tool-tracking/): Zaduživanje i povrat opreme na gradilištu.
+- [Privatnost](https://klikeraj.com/hr/privacy/): Pohrana i uklanjanje podataka.
