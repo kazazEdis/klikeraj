@@ -1,0 +1,109 @@
+import {evolve, project, upgrade, tableRows} from './history';
+import {expect, test} from 'vitest';
+import {
+  empty,
+  handoff,
+  openLoans,
+  parseTools,
+  validateRegister,
+  type Inspection,
+} from './register';
+import {parseSheet, sheetId} from './google';
+import {unpack} from './storage';
+
+const tools = parseTools(
+  'Tag,Model,Serial\r\n01,"Drill, 18V",00123\r\n02,"Drill, 18V",00456',
+);
+const start = {...empty, tools};
+const out: Inspection = {
+  time: '2026-03-01T07:00:00.000Z',
+  condition: 'Worn',
+  note: 'Scuff',
+  photo: 'out-photo-1',
+};
+const back: Inspection = {
+  time: '2026-03-01T15:00:00.000Z',
+  condition: 'Damaged',
+  note: 'Split grip',
+  photo: 'return-photo-1',
+};
+const issued = handoff(start, tools[0], 'Crew A', out, false);
+const returned = handoff(issued, tools[0], '', back, true);
+
+test('preserves equipment tags and serial numbers as text', () => {
+  expect(tools[0]).toMatchObject({
+    tag: '01',
+    serial: '00123',
+    model: 'Drill, 18V',
+  });
+  expect(() => parseTools('Tag,Model,Serial\na,Drill,1\nA,Drill,2')).toThrow();
+  expect(() => parseTools('tag,model\n03,Saw')).toThrow();
+});
+test('pairs the correct worker, timestamps and photos across handoffs', () => {
+  expect(openLoans(issued).get('01')?.worker).toBe('Crew A');
+  expect(() => handoff(issued, tools[0], 'Other', out, false)).toThrow();
+  expect(() => handoff(issued, tools[1], '', back, true)).toThrow();
+  expect(returned.loans[0]).toEqual({worker: 'Crew A', tag: '01', out, back});
+  expect(openLoans(returned).size).toBe(0);
+  expect(returned.tools[0].hold).toBe(true);
+  expect(() =>
+    handoff(returned, returned.tools[0], 'Crew B', back, false),
+  ).toThrow();
+});
+test('rejects unknown, overlapping and backwards handoffs', () => {
+  expect(() => validateRegister({...issued, tools: []})).toThrow();
+  expect(() =>
+    validateRegister({...issued, loans: [...issued.loans, ...issued.loans]}),
+  ).toThrow();
+  expect(() =>
+    handoff(
+      issued,
+      tools[0],
+      '',
+      {...out, time: '2025-01-01T00:00:00.000Z'},
+      true,
+    ),
+  ).toThrow();
+});
+test('single SCD2 table preserves current custody and closed intervals', () => {
+  const rows = upgrade(returned);
+  expect(project(rows).loans).toEqual(returned.loans);
+  const versions = rows.filter((v) => v.tag === '01');
+  expect(versions.filter((v) => !v.until)).toHaveLength(1);
+  expect(versions[0].until).toBe(back.time);
+  expect(versions[0].person).toBe('Crew A');
+  expect(versions[1].person).toBe('');
+  const values = tableRows(rows, 'folder-000001', {
+    'out-photo-1': 'photo-000001',
+    'return-photo-1': 'photo-000002',
+  });
+  const sheet = {valueRanges: [{values}]};
+  expect(parseSheet(sheet).data.loans[0].back?.photo).toBe('photo-000002');
+  values[1][11] = '';
+  expect(() => parseSheet(sheet)).toThrow();
+  expect(
+    sheetId('https://docs.google.com/spreadsheets/d/sheet-000001/edit'),
+  ).toBe('sheet-000001');
+});
+test('refuses partial photo backups', () => {
+  expect(() =>
+    unpack({...returned, format: 'equipment-v1', photos: {}}),
+  ).toThrow();
+});
+
+test('edits retain custody until a return closes the current version', () => {
+  const rows = upgrade(issued);
+  const initial = {...empty, ...project(rows)};
+  const edited = {
+    ...initial,
+    tools: initial.tools.map((tool) => ({...tool, model: 'Corrected'})),
+  };
+  const history = evolve(initial, edited);
+  const view = project(history);
+  expect(view.loans[0].worker).toBe('Crew A');
+  expect(history.find((v) => v.tag === '01' && !v.until)?.person).toBe(
+    'Crew A',
+  );
+  expect(history[0].model).toBe('Drill, 18V');
+  expect(() => project([...history, history[0]])).toThrow();
+});

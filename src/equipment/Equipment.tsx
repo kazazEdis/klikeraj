@@ -1,0 +1,358 @@
+import {publish, pull, version} from './google';
+import {useEffect, useRef, useState} from 'react';
+import {useLocale} from '../locale';
+import Icon from '../Icon';
+import {localDay} from '../model';
+import {openLoans, type State, type Tool} from './register';
+import {readState, save, type Photos} from './storage';
+import {ToolForm, Inspect, Log} from './Transactions';
+import {Sheets, Files} from './Transfers';
+import './equipment.css';
+
+type Panel =
+  | {title: 'Add tool' | 'Google Sheets' | 'Import & export'; tool?: undefined}
+  | {title: 'History' | 'Edit tool' | 'Check out' | 'Return'; tool: Tool};
+const filters = ['All tools', 'Available', 'Checked out', 'On hold'] as const;
+
+export default function Equipment() {
+  const {t, lang} = useLocale();
+  const [data, set] = useState<State>();
+  const [filter, choose] = useState<(typeof filters)[number]>('All tools');
+  const [search, find] = useState('');
+  const [panel, show] = useState<Panel>();
+  const [busy, wait] = useState(false);
+  const [error, fail] = useState('');
+  const [token, setToken] = useState('');
+  const [message, notify] = useState('');
+  const ref = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    readState()
+      .then(set)
+      .catch(() => fail('Cannot open equipment storage on this device.'));
+  }, []);
+  useEffect(() => {
+    if (panel) ref.current?.showModal();
+  }, [panel]);
+  const [syncing, sync] = useState(false);
+  const [syncError, setSyncError] = useState('');
+  const locked = useRef(false);
+  useEffect(() => {
+    if (!token || !data?.link || panel || busy) return;
+    const snapshot = data;
+    const link = data.link;
+    async function reconcile() {
+      if (locked.current || !navigator.onLine || document.hidden) return;
+      locked.current = true;
+      sync(true);
+      try {
+        const latest = await readState();
+        if (latest.revision !== snapshot.revision) {
+          set(latest);
+          return;
+        }
+        if (snapshot.dirty) {
+          const updated = await publish(token, snapshot);
+          set(await save(snapshot, {...snapshot, link: updated, dirty: false}));
+        } else if ((await version(token, link.id)) !== link.version) {
+          const incoming = await pull(token, link.id);
+          // A remote replacement must not silently erase local history.
+          const ids = new Set(incoming.data.rows.map((row) => row.id));
+          if (snapshot.rows?.some((row) => !ids.has(row.id)))
+            throw Error('Conflict');
+          set(
+            await save(
+              snapshot,
+              {...snapshot, ...incoming.data, link: incoming.link},
+              incoming.photos,
+            ),
+          );
+        }
+        setSyncError('');
+      } catch (e) {
+        const reason = e instanceof Error ? e.message : '';
+        if (reason === '401') setToken('');
+        setSyncError(
+          reason === 'Conflict'
+            ? 'The sheet changed. Back up your work and load the latest sheet.'
+            : 'Sync paused. Check your connection or sign in again.',
+        );
+      } finally {
+        locked.current = false;
+        sync(false);
+      }
+    }
+    const timer = setTimeout(reconcile, 600);
+    const poll = setInterval(reconcile, 30000);
+    window.addEventListener('online', reconcile);
+    return () => {
+      clearTimeout(timer);
+      clearInterval(poll);
+      window.removeEventListener('online', reconcile);
+    };
+  }, [data, token, panel, busy]);
+  function close() {
+    show(undefined);
+    fail('');
+  }
+  function run(
+    action: () => Promise<void>,
+    failure = 'Could not save. Check device storage and try again.',
+  ) {
+    wait(true);
+    fail('');
+    action()
+      .catch((e) => {
+        if (e?.message === '401') setToken('');
+        fail(
+          e?.message === 'Stale'
+            ? 'This register changed in another tab. Reload before editing.'
+            : e?.message === 'Conflict'
+              ? 'The sheet changed. Back up your work and load the latest sheet.'
+              : failure,
+        );
+      })
+      .finally(() => wait(false));
+  }
+  if (!data) return <p role="status">{t(error || 'Loading…')}</p>;
+  const current = data;
+  async function commit(next: State, photos?: Photos) {
+    const saved = await save(current, next, photos);
+    set(saved);
+    setSyncError('');
+    notify(
+      saved.link && !saved.dirty
+        ? 'Saved with Google Sheets'
+        : 'Saved on this device',
+    );
+    close();
+    choose('All tools');
+    find('');
+  }
+  const props = {data, commit, run};
+  const open = openLoans(data);
+  const status = (tool: Tool) =>
+    open.has(tool.tag) ? 'Checked out' : tool.hold ? 'On hold' : 'Available';
+  const tools = data.tools.filter(
+    (x) =>
+      (filter === 'All tools' || status(x) === filter) &&
+      [x.tag, x.model, x.serial, open.get(x.tag)?.worker]
+        .join(' ')
+        .toLocaleLowerCase(lang)
+        .includes(search.trim().toLocaleLowerCase(lang)),
+  );
+  const tool = panel?.tool;
+  const last = new Map(data.loans.map((l) => [l.tag, l]));
+  return (
+    <div className="equipment">
+      {data.link && (
+        <small role="status">
+          {t(
+            syncing
+              ? 'Syncing…'
+              : !token
+                ? 'Sign in to resume sync'
+                : syncError ||
+                  (data.dirty ? 'Sheet update pending' : 'Auto-sync on'),
+          )}
+        </small>
+      )}
+      <div className="eq-heading">
+        <div>
+          <a href={window.location.pathname}>← {t('Counters')}</a>
+          <h1>{t('Equipment checkout')}</h1>
+          <small role="status">
+            {t(message || 'Saved on this device')}
+            {data.link && data.dirty ? ' · ' + t('Sheet update pending') : ''}
+          </small>
+        </div>
+        <div className="eq-buttons">
+          <button
+            disabled={syncing}
+            onClick={() => show({title: 'Import & export'})}
+          >
+            <Icon name="export" />
+            {t('Import & export')}
+          </button>
+          <button
+            disabled={syncing}
+            onClick={() => show({title: 'Google Sheets'})}
+          >
+            <Icon name="sheet" />
+            {t('Google Sheets')}
+          </button>
+          <button
+            className="primary"
+            disabled={syncing}
+            onClick={() => show({title: 'Add tool'})}
+          >
+            <Icon name="plus" />
+            {t('Add tool')}
+          </button>
+        </div>
+      </div>
+      {data.link && (
+        <a
+          href={
+            'https://docs.google.com/spreadsheets/d/' + data.link.id + '/edit'
+          }
+          rel="noreferrer"
+          target="_blank"
+        >
+          {t('Open spreadsheet')} ↗
+        </a>
+      )}
+      <div className="eq-filters">
+        {filters.map((f) => (
+          <button key={f} aria-pressed={f === filter} onClick={() => choose(f)}>
+            <b>
+              {f === 'All tools'
+                ? data.tools.length
+                : data.tools.filter((x) => status(x) === f).length}
+            </b>
+            {t(f)}
+          </button>
+        ))}
+      </div>
+      {!data.tools.length ? (
+        <div className="eq-empty">
+          <Icon name="box" size={40} />
+          <h2>{t('Start your equipment register')}</h2>
+          <p>
+            {t(
+              'Give each tool a tag. Record who takes it and compare photos when it comes back.',
+            )}
+          </p>
+          <button
+            className="primary"
+            disabled={syncing}
+            onClick={() => show({title: 'Import & export'})}
+          >
+            {t('Import tools from CSV')}
+          </button>
+        </div>
+      ) : (
+        <>
+          <label className="eq-search">
+            <Icon name="search" />
+            <input
+              type="search"
+              value={search}
+              onChange={(e) => find(e.target.value)}
+              placeholder={t('Tag, model, serial or worker')}
+              aria-label={t('Search equipment')}
+            />
+          </label>
+          <div className="eq-list">
+            {!tools.length && <p>{t('No matching tools.')}</p>}
+            {tools.map((x) => {
+              const loan = open.get(x.tag);
+              const latest = last.get(x.tag);
+              const action = loan
+                ? 'Return'
+                : x.hold
+                  ? 'Edit tool'
+                  : 'Check out';
+              const earlier =
+                loan && localDay(Date.parse(loan.out.time)) < localDay();
+              return (
+                <div className="eq-row" key={x.tag}>
+                  <button
+                    className="eq-name"
+                    disabled={syncing}
+                    onClick={() => show({title: 'History', tool: x})}
+                  >
+                    <span>#{x.tag}</span>
+                    <div>
+                      <b>{x.model}</b>
+                      <small>{x.serial || t('No serial number')}</small>
+                    </div>
+                  </button>
+                  <div className="eq-status" data-status={status(x)}>
+                    <b>{t(status(x))}</b>
+                    {loan ? (
+                      <small>
+                        {t('Held by')} {loan.worker} ·{' '}
+                        {earlier ? t('Overnight') + ' · ' : ''}
+                        {new Date(loan.out.time).toLocaleString(lang, {
+                          dateStyle: 'short',
+                          timeStyle: 'short',
+                        })}
+                      </small>
+                    ) : (
+                      latest?.back && (
+                        <small>
+                          {t('Returned')} · {t(latest.back.condition)}
+                        </small>
+                      )
+                    )}
+                  </div>
+                  <button
+                    className="eq-log"
+                    disabled={syncing}
+                    onClick={() => show({title: 'History', tool: x})}
+                    aria-label={t('History') + ' ' + x.tag}
+                  >
+                    <Icon name="history" />
+                  </button>
+                  <button
+                    className={loan ? 'eq-return' : 'eq-issue'}
+                    disabled={syncing}
+                    onClick={() => show({title: action, tool: x})}
+                  >
+                    {t(action)}
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+        </>
+      )}
+      {panel && (
+        <dialog
+          ref={ref}
+          aria-label={t(panel.title)}
+          onCancel={(e) => {
+            if (busy) e.preventDefault();
+            else close();
+          }}
+        >
+          <section key={panel.title}>
+            <div className="row">
+              <h2>{t(panel.title)}</h2>
+              <button disabled={busy} onClick={close} aria-label={t('Close')}>
+                <Icon name="close" />
+              </button>
+            </div>
+            {tool && (
+              <strong>
+                #{tool.tag} · {tool.model}
+              </strong>
+            )}
+            <fieldset disabled={busy}>
+              {(panel.title === 'Add tool' || panel.title === 'Edit tool') && (
+                <ToolForm {...props} tool={tool} />
+              )}
+              {tool &&
+                (panel.title === 'Return' || panel.title === 'Check out') && (
+                  <Inspect {...props} tool={tool} />
+                )}
+              {tool && panel.title === 'History' && (
+                <Log
+                  tool={tool}
+                  data={data}
+                  edit={() => show({title: 'Edit tool', tool})}
+                />
+              )}
+              {panel.title === 'Import & export' && <Files {...props} />}
+              {panel.title === 'Google Sheets' && (
+                <Sheets {...props} token={token} setToken={setToken} />
+              )}
+            </fieldset>
+            {busy && <small role="status">{t('Working…')}</small>}
+            {error && <p role="alert">{t(error)}</p>}
+          </section>
+        </dialog>
+      )}
+    </div>
+  );
+}

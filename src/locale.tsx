@@ -1,0 +1,94 @@
+import type {Named} from './model';
+import {createContext, useContext, useLayoutEffect, useState} from 'react';
+import hr from './hr.json';
+
+const storageKey = 'klikeraj-language';
+type Language = 'en' | 'hr';
+const translations: Readonly<Record<string, string>> = hr;
+interface LocaleValue {
+  lang: Language;
+  setLang: (lang: Language) => void;
+  t: (key: string) => string;
+  name: (x: Named) => string;
+}
+function firstLanguage(): Language {
+  const query = new URLSearchParams(window.location.search).get('lang');
+  if (query === 'hr' || query === 'en') {
+    return query;
+  }
+  if (window.location.pathname.startsWith('/hr/')) {
+    return 'hr';
+  }
+  try {
+    const saved = localStorage.getItem(storageKey);
+    if (saved === 'hr' || saved === 'en') {
+      return saved;
+    }
+  } catch {
+    // The browser may disallow local storage.
+  }
+  return /^hr\b/i.test(navigator.language) ? 'hr' : 'en';
+}
+export function translate(lang: Language, key: string) {
+  return lang === 'hr' && Object.prototype.hasOwnProperty.call(hr, key)
+    ? translations[key]
+    : key;
+}
+const Locale = createContext<LocaleValue>({
+  setLang: () => {},
+  lang: 'en',
+  t: (s) => s,
+  name: (x) => x.name,
+});
+export const useLocale = () => useContext(Locale);
+export function Languages({children}: {children: React.ReactNode}) {
+  const [lang, setLang] = useState(firstLanguage);
+  const t = (key: string) => translate(lang, key);
+  useLayoutEffect(() => {
+    document.documentElement.lang = lang;
+    const canonical = document.querySelector<HTMLLinkElement>(
+      'link[rel="canonical"]',
+    );
+    if (canonical) {
+      canonical.href =
+        lang === 'hr' ? 'https://klikeraj.com/hr/' : 'https://klikeraj.com/';
+    }
+    document.title =
+      lang === 'hr'
+        ? 'Besplatni online brojač | Klikeraj'
+        : 'Free Online Tally Counter – Multiple Click Counters | Klikeraj';
+    const url = new URL(window.location.href);
+    url.searchParams.delete('lang');
+    url.pathname = lang === 'hr' ? '/hr/' : '/';
+    window.history.replaceState(null, '', url);
+    try {
+      localStorage.setItem(storageKey, lang);
+    } catch {
+      // The browser may disallow local storage.
+    }
+  }, [lang]);
+  const name = (x: Named) => (x.defaultName ? t(x.name) : x.name);
+  return (
+    <Locale.Provider value={{lang, setLang, t, name}}>
+      {children}
+    </Locale.Provider>
+  );
+}
+export function LanguageSelect({full = false}) {
+  const {lang, setLang, t} = useLocale();
+  return (
+    <select
+      className={full ? '' : 'locale'}
+      aria-label={t('Language')}
+      value={lang}
+      onChange={(e) => setLang(e.target.value === 'hr' ? 'hr' : 'en')}
+    >
+      <option value="en" lang="en">
+        {full ? 'English' : 'EN'}
+      </option>
+      <option value="hr" lang="hr">
+        {full ? 'Hrvatski' : 'HR'}
+      </option>
+    </select>
+  );
+}

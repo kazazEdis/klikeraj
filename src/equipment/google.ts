@@ -1,0 +1,337 @@
+import {get, set} from 'idb-keyval';
+import {isObject, uid} from '../model';
+import {photoKeys, type State, type Link} from './register';
+import {project, tableRows, columns, upgrade} from './history';
+import {readPhoto, validPhoto, type Photos} from './storage';
+
+const drive = 'https://www.googleapis.com/drive/v3/files/';
+const sheets = 'https://sheets.googleapis.com/v4/spreadsheets';
+const scope = 'https://www.googleapis.com/auth/drive.file';
+const fileId = /^[\w-]{10,150}$/;
+export function loadGoogle() {
+  return new Promise<void>((resolve, reject) => {
+    if (typeof google !== 'undefined' && google.accounts?.oauth2) {
+      resolve();
+      return;
+    }
+    const script = document.createElement('script');
+    script.src = 'https://accounts.google.com/gsi/client';
+    script.onload = () => resolve();
+    script.onerror = reject;
+    document.head.append(script);
+  });
+}
+export function signIn(clientId: string) {
+  return new Promise<string>((resolve, reject) => {
+    google.accounts.oauth2
+      .initTokenClient({
+        client_id: clientId,
+        scope,
+        include_granted_scopes: false,
+        callback: (result) =>
+          result.access_token ? resolve(result.access_token) : reject(Error()),
+        error_callback: reject,
+      })
+      .requestAccessToken();
+  });
+}
+async function request(token: string, url: string, body?: object) {
+  const response = await fetch(url, {
+    method: body ? 'POST' : 'GET',
+    headers: {Authorization: 'Bearer ' + token},
+    body:
+      body instanceof Blob
+        ? body
+        : body
+          ? new Blob([JSON.stringify(body)], {type: 'application/json'})
+          : undefined,
+    cache: 'no-store',
+    signal: AbortSignal.timeout(30000),
+  });
+  if (!response.ok) throw Error(String(response.status));
+  return response;
+}
+export async function version(token: string, id: string): Promise<string> {
+  if (!fileId.test(id)) throw Error();
+  const metadata = await (
+    await request(token, drive + id + '?fields=version')
+  ).json();
+  if (typeof metadata.version !== 'string') throw Error();
+  return metadata.version;
+}
+async function cacheKey(sheet: string, jpeg: string) {
+  const bytes = await crypto.subtle.digest(
+    'SHA-256',
+    new TextEncoder().encode(jpeg),
+  );
+  return (
+    'equipment/' + sheet + '/' + Array.from(new Uint8Array(bytes)).join('-')
+  );
+}
+async function upload(token: string, sheet: string, key: string) {
+  const data = await readPhoto(key);
+  if (!validPhoto(data)) throw Error();
+  const cache = await cacheKey(sheet, data);
+  const existing = await get<string>(cache);
+  if (existing && fileId.test(existing)) return existing;
+  const boundary = 'klikeraj' + uid();
+  const jpeg = Uint8Array.from(atob(data.split(',')[1]), (x) =>
+    x.charCodeAt(0),
+  );
+  const metadata = JSON.stringify({
+    name: 'Klikeraj-' + key + '.jpg',
+    mimeType: 'image/jpeg',
+    parents: [sheet],
+  });
+  const body = new Blob(
+    [
+      '--' +
+        boundary +
+        '\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n',
+      metadata,
+      '\r\n--' + boundary + '\r\nContent-Type: image/jpeg\r\n\r\n',
+      jpeg,
+      '\r\n--' + boundary + '--\r\n',
+    ],
+    {type: 'multipart/related; boundary=' + boundary},
+  );
+  const {id} = await (
+    await request(
+      token,
+      'https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id',
+      body,
+    )
+  ).json();
+  if (typeof id !== 'string' || !fileId.test(id)) throw Error();
+  await set(cache, id);
+  return id;
+}
+const tabs = ['Inventory'];
+// Only write to the dedicated tabs of workbooks created by this app.
+async function gridSizes(token: string, id: string) {
+  const response = await request(
+    token,
+    sheets +
+      '/' +
+      id +
+      '?fields=sheets(properties(sheetId,title,gridProperties(rowCount)))',
+  );
+  const metadata: unknown = await response.json();
+  if (!isObject(metadata) || !Array.isArray(metadata.sheets)) throw Error();
+  const properties = metadata.sheets.map((tab: unknown) =>
+    isObject(tab) ? tab.properties : undefined,
+  );
+  return tabs.map((title, sheetId) => {
+    const tab = properties.find(
+      (x) => isObject(x) && x.sheetId === sheetId && x.title === title,
+    );
+    if (
+      !isObject(tab) ||
+      !isObject(tab.gridProperties) ||
+      typeof tab.gridProperties.rowCount !== 'number'
+    )
+      throw Error();
+    return tab.gridProperties.rowCount;
+  });
+}
+export async function publish(token: string, data: State): Promise<Link> {
+  let id = data.link?.id;
+  let folder = data.link?.folder;
+  if (!folder) {
+    const created = await (
+      await request(token, drive.slice(0, -1) + '?fields=id', {
+        name: 'Klikeraj • Equipment photos',
+        mimeType: 'application/vnd.google-apps.folder',
+      })
+    ).json();
+    if (typeof created.id !== 'string' || !fileId.test(created.id))
+      throw Error();
+    folder = String(created.id);
+  }
+  if (!id) {
+    const result = await (
+      await request(token, sheets, {
+        properties: {title: 'Klikeraj • Equipment'},
+        sheets: tabs.map((title, sheetId) => ({
+          properties: {sheetId, title, gridProperties: {frozenRowCount: 1}},
+        })),
+      })
+    ).json();
+    if (
+      typeof result.spreadsheetId !== 'string' ||
+      !fileId.test(result.spreadsheetId)
+    )
+      throw Error();
+    id = String(result.spreadsheetId);
+  }
+  async function check(sheet: string) {
+    if (data.link && (await version(token, sheet)) !== data.link.version)
+      throw Error('Conflict');
+  }
+  await check(id);
+  const sizes = await gridSizes(token, id);
+  const files: Record<string, string> = Object.create(null);
+  for (const key of photoKeys(data)) {
+    files[key] = data.link?.files[key] ?? (await upload(token, folder, key));
+  }
+  const tables = [tableRows(data.rows ?? upgrade(data), folder, files)];
+  // All values are literal strings, including serial numbers with leading zeros.
+  const requests = tables.flatMap((rows, sheetId) => [
+    {
+      updateSheetProperties: {
+        properties: {
+          sheetId,
+          gridProperties: {rowCount: Math.max(sizes[sheetId], rows.length + 1)},
+        },
+        fields: 'gridProperties.rowCount',
+      },
+    },
+    {
+      updateCells: {
+        range: {sheetId, startColumnIndex: 0, endColumnIndex: rows[0].length},
+        fields: 'userEnteredValue',
+        rows: rows.map((row) => ({
+          values: row.map((stringValue) => ({userEnteredValue: {stringValue}})),
+        })),
+      },
+    },
+    {
+      autoResizeDimensions: {
+        dimensions: {
+          sheetId,
+          dimension: 'COLUMNS',
+          startIndex: 0,
+          endIndex: rows[0].length,
+        },
+      },
+    },
+  ]);
+  await check(id);
+  await request(token, sheets + '/' + id + ':batchUpdate', {requests});
+  return {
+    id,
+    folder,
+    files,
+    version: await version(token, id),
+    synced: new Date().toISOString(),
+  };
+}
+
+function table(raw: unknown, header: string[]) {
+  if (
+    !isObject(raw) ||
+    !Array.isArray(raw.values) ||
+    JSON.stringify(raw.values[0]) !== JSON.stringify(header)
+  )
+    throw Error();
+  return raw.values.slice(1).map((row: unknown) => {
+    if (
+      !Array.isArray(row) ||
+      row.length > header.length ||
+      !row.every((cell) => typeof cell === 'string')
+    )
+      throw Error();
+    return header.map((_, i) => String(row[i] ?? ''));
+  });
+}
+export function parseSheet(raw: unknown) {
+  if (!isObject(raw) || !Array.isArray(raw.valueRanges)) throw Error();
+  const values = table(raw.valueRanges[0], columns);
+  const folder = values[0]?.[13];
+  if (!folder || !fileId.test(folder)) throw Error();
+  const rows = values.map(
+    ([
+      id,
+      tag,
+      model,
+      serial,
+      event,
+      status,
+      person,
+      condition,
+      note,
+      url,
+      from,
+      until,
+      current,
+      bucket,
+    ]) => {
+      const photo = url
+        ? url.match(
+            /^https:\/\/drive\.google\.com\/file\/d\/([\w-]{10,150})\/view$/,
+          )?.[1]
+        : '';
+      if (
+        photo === undefined ||
+        bucket !== folder ||
+        current !== (until ? 'FALSE' : 'TRUE') ||
+        status !== (person ? 'Out' : status === 'Hold' ? 'Hold' : 'Available')
+      )
+        throw Error();
+      return {
+        id,
+        tag,
+        model,
+        serial,
+        event,
+        hold: status === 'Hold',
+        person,
+        condition,
+        note,
+        photo,
+        from,
+        until,
+      };
+    },
+  );
+  return {data: project(rows), folder};
+}
+export function sheetId(input: string) {
+  const id =
+    input
+      .trim()
+      .match(/^https:\/\/docs\.google\.com\/spreadsheets\/d\/([\w-]+)/)?.[1] ??
+    input.trim();
+  if (!fileId.test(id)) throw Error();
+  return id;
+}
+export async function pull(token: string, input: string) {
+  const id = sheetId(input);
+  const before = await version(token, id);
+  await gridSizes(token, id);
+  const response = await request(
+    token,
+    sheets + '/' + id + '/values:batchGet?ranges=Inventory!A:N',
+  );
+  const {data, folder} = parseSheet(await response.json());
+  const photos: Photos = new Map();
+  const files: Record<string, string> = Object.create(null);
+  for (const key of photoKeys(data)) {
+    files[key] = key;
+    if (await readPhoto(key)) continue;
+    const file = await request(token, drive + key + '?alt=media');
+    const blob = await file.blob();
+    if (blob.size > 4500000 || blob.type !== 'image/jpeg') throw Error();
+    const image = await new Promise<unknown>((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(reader.result);
+      reader.onerror = reject;
+      reader.readAsDataURL(blob);
+    });
+    if (!validPhoto(image)) throw Error();
+    photos.set(key, image);
+    await set(await cacheKey(folder, image), key);
+  }
+  if ((await version(token, id)) !== before) throw Error('Conflict');
+  return {
+    data,
+    photos,
+    link: {
+      id,
+      folder,
+      files,
+      version: before,
+      synced: new Date().toISOString(),
+    },
+  };
+}

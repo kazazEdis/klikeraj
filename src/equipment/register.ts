@@ -1,0 +1,216 @@
+import Papa from 'papaparse';
+import {isObject, oneOf} from '../model';
+
+export const conditions = ['Good', 'Worn', 'Damaged'] as const;
+export type Condition = (typeof conditions)[number];
+export interface Tool {
+  tag: string;
+  model: string;
+  serial: string;
+  hold: boolean;
+}
+export interface Inspection {
+  time: string;
+  condition: Condition;
+  note: string;
+  photo: string;
+}
+export interface Loan {
+  tag: string;
+  worker: string;
+  out: Inspection;
+  back?: Inspection;
+}
+export interface Register {
+  tools: Tool[];
+  loans: Loan[];
+}
+export interface Link {
+  folder: string;
+  files: Record<string, string>;
+  id: string;
+  version: string;
+  synced: string;
+}
+export interface State extends Register {
+  rows?: import('./history').Version[];
+  revision: string;
+  link?: Link;
+  dirty: boolean;
+}
+export const empty: State = {revision: '', tools: [], loans: [], dirty: false};
+export function openLoans(data: Register) {
+  return new Map(data.loans.filter((x) => !x.back).map((x) => [x.tag, x]));
+}
+function field(
+  value: unknown,
+  limit: number,
+  optional = false,
+): value is string {
+  return (
+    typeof value === 'string' &&
+    value.length <= limit &&
+    value === value.trim() &&
+    (optional || !!value)
+  );
+}
+function inspection(value: unknown): value is Inspection {
+  return (
+    isObject(value) &&
+    typeof value.time === 'string' &&
+    Number.isFinite(Date.parse(value.time)) &&
+    new Date(value.time).toISOString() === value.time &&
+    oneOf(conditions, value.condition) &&
+    field(value.note, 500, true) &&
+    typeof value.photo === 'string' &&
+    /^[a-zA-Z0-9_-]{0,150}$/.test(value.photo)
+  );
+}
+function validTool(x: unknown): x is Tool {
+  return (
+    isObject(x) &&
+    field(x.tag, 40) &&
+    field(x.model, 100) &&
+    field(x.serial, 100, true) &&
+    typeof x.hold === 'boolean'
+  );
+}
+function validLoan(x: unknown): x is Loan {
+  return (
+    isObject(x) &&
+    field(x.tag, 40) &&
+    field(x.worker, 100) &&
+    inspection(x.out) &&
+    (x.back === undefined || (inspection(x.back) && x.back.time >= x.out.time))
+  );
+}
+export function validateRegister(data: unknown): Register {
+  if (
+    !isObject(data) ||
+    !Array.isArray(data.tools) ||
+    !data.tools.every(validTool) ||
+    !Array.isArray(data.loans) ||
+    !data.loans.every(validLoan)
+  )
+    throw Error('Invalid equipment data');
+  const {tools, loans} = data;
+  const tags = new Set(tools.map((x) => x.tag));
+  if (new Set(tools.map((x) => x.tag.toUpperCase())).size !== tools.length)
+    throw Error('Duplicate tag');
+  const previous = new Map<string, string>();
+  for (const loan of loans) {
+    if (!tags.has(loan.tag) || (previous.get(loan.tag) ?? '') > loan.out.time)
+      throw Error('Overlapping or unknown loan');
+    previous.set(loan.tag, loan.back?.time ?? 'open');
+  }
+  return {tools, loans};
+}
+export function handoff(
+  data: Register,
+  tool: Tool,
+  worker: string,
+  check: Inspection,
+  returning: boolean,
+): Register {
+  const loan = openLoans(data).get(tool.tag);
+  if (
+    Boolean(loan) !== returning ||
+    (!returning && (tool.hold || check.condition === 'Damaged'))
+  )
+    throw Error('Unavailable');
+  const loans = loan
+    ? data.loans.map((l) => (l === loan ? {...l, back: check} : l))
+    : [...data.loans, {tag: tool.tag, worker: worker.trim(), out: check}];
+  const tools =
+    check.condition === 'Damaged'
+      ? data.tools.map((t) => (t.tag === tool.tag ? {...t, hold: true} : t))
+      : data.tools;
+  return validateRegister({loans, tools});
+}
+export function parseTools(text: string): Tool[] {
+  const {data, errors} = Papa.parse<string[]>(text, {
+    skipEmptyLines: 'greedy',
+    delimitersToGuess: [',', ';', '\t'],
+  });
+  const [head, ...rows] = data;
+  if (
+    errors.length ||
+    !rows.length ||
+    head.length !== 3 ||
+    head.map((x) => x.trim().toLowerCase()).join(',') !== 'tag,model,serial' ||
+    rows.some((row) => row.length !== 3)
+  )
+    throw Error('Invalid CSV');
+  return validateRegister({
+    tools: rows.map(([tag, model, serial]) => ({
+      tag: tag.trim(),
+      model: model.trim(),
+      serial: serial.trim(),
+      hold: false,
+    })),
+    loans: [],
+  }).tools;
+}
+export function photoKeys(data: Register) {
+  return [
+    ...new Set(
+      data.loans
+        .flatMap((x) => [x.out.photo, x.back?.photo ?? ''])
+        .filter(Boolean),
+    ),
+  ];
+}
+export const toolHead = [
+  'Tag',
+  'Model',
+  'Serial',
+  'On hold',
+  'Status',
+  'Issued to',
+  'Out since',
+];
+export const loanHead = [
+  'Tag',
+  'Worker',
+  'Out (UTC)',
+  'Condition out',
+  'Note out',
+  'Photo out',
+  'Return (UTC)',
+  'Condition in',
+  'Note in',
+  'Photo in',
+];
+export function rowsFor(data: Register, photo: (key: string) => string) {
+  const open = openLoans(data);
+  const columns = (x?: Inspection) =>
+    x
+      ? [x.time, x.condition, x.note, x.photo ? photo(x.photo) : '']
+      : ['', '', '', ''];
+  return [
+    [
+      toolHead,
+      ...data.tools.map((t) => {
+        const loan = open.get(t.tag);
+        return [
+          t.tag,
+          t.model,
+          t.serial,
+          t.hold ? 'yes' : 'no',
+          loan ? 'Out' : t.hold ? 'On hold' : 'Available',
+          loan?.worker ?? '',
+          loan?.out.time ?? '',
+        ];
+      }),
+    ],
+    [
+      loanHead,
+      ...data.loans.map((l) => [
+        l.tag,
+        l.worker,
+        ...columns(l.out),
+        ...columns(l.back),
+      ]),
+    ],
+  ];
+}

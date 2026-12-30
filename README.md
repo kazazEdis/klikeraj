@@ -4,16 +4,54 @@ A static React tally counter for [klikeraj.com](https://klikeraj.com/). No appli
 
 ## Development
 
-Run `npm ci --legacy-peer-deps` with a writable npm cache, then `npm start`. Run `CI=true npm test -- --runInBand` for component and model tests. Node 24 was used for local validation.
+Use Node 22.23.4 from `.node-version` with npm 10.9.9. Run `npm ci` with a writable npm cache, then `npm start`. Vite runs on port 3000. Use `npm test` for Vitest, `npm run typecheck` for strict TypeScript 7 checks of the React app, tests, service worker and Vite configuration, and `npm run preview` to serve the production build.
 
 ## Static hosting
 
-Run `npm run build` and serve the entire `build/` directory from the domain root over HTTPS. The build generates the offline worker after React emits its hashed assets. Test it with `python3 -m http.server 4141 --directory build --bind 127.0.0.1` and a fresh browser profile. Open the home page, increment a counter, wait for the worker to activate, switch the browser offline and reload. Close all existing app tabs to activate a waiting update. The three guides require a connection.
+Run `npm run build` and serve the entire `build/` directory from the domain root over HTTPS. The build generates the offline worker after Vite emits its hashed assets. Test it with `python3 -m http.server 4141 --directory build --bind 127.0.0.1` and a fresh browser profile. Open the home page, increment a counter, wait for the worker to activate, switch the browser offline and reload. Close all existing app tabs to activate a waiting update. The worker caches both language entry points, the self-hosted Inter fonts and all 14 static guides.
 
-For Cloudflare Pages use the build command above and output directory `build`. Check the repository connection and production branch in Pages before merging. The sitemap and canonical tags assume https://klikeraj.com/. After publishing, submit https://klikeraj.com/sitemap.xml in Google Search Console and inspect the four URLs. Track impressions and clicks by page and query.
+For [Cloudflare Pages](https://developers.cloudflare.com/pages/configuration/build-image/), use build system v3, the repository root, automatic dependency installation, build command `npm run build` and output directory `build`. Pages reads `.node-version` at the root. Check for a conflicting `NODE_VERSION` override in both production and preview settings. Leave `SKIP_DEPENDENCY_INSTALL` unset. Check the repository connection and production branch in Pages before merging.
+
+The sitemap and canonical tags assume https://klikeraj.com/. After publishing, check the previously submitted sitemap at https://klikeraj.com/sitemap.xml in Google Search Console. It contains 16 URLs, eight per language. Track impressions and clicks by page and query.
+
+## Modes and localization
+
+Use the mode selector to open a board for Classic, Focus, Workout, Scoreboard, Habit, Inventory or Countdown. Opening a mode for the first time creates its board. Use the board title to add more boards with the same template. Existing boards without a mode open in Classic.
+
+Workout stores finished sets with timestamps for each counter. The default rest is 60 seconds. Set it to zero to skip it. The Logbook exports finished sets and the current set separately. The Habit board resets at local midnight and records the dates on which a goal was reached. Inventory combines regular steps with larger batches. Countdown restores the configured start value on reset.
+
+For English and Croatian text use the locale context and `src/hr.json`. New workspaces translate preset labels. Existing labels and user-entered names remain as saved. The first visit uses Croatian for a Croatian browser and English otherwise. The language switch remembers the choice, and `/hr/` explicitly selects Croatian. The header toggles the theme and Settings restores the system preference.
 
 ## Data
 
-Browser localStorage holds one versioned workspace, including the latest 1,000 changes across boards. Undo retains up to 30 edits in memory for the current tab. Avoid concurrent edits across tabs. Scheduled resets use local midnight (Monday for weekly) and are applied when the app is open or next resumes. History statistics count additions only.
+For counter boards, browser localStorage holds one versioned workspace, including the latest 1,000 changes across boards. Undo retains up to 30 edits in memory for the current tab. Avoid concurrent edits across tabs. Scheduled resets use local midnight (Monday for weekly) and are applied when the app is open or next resumes. History statistics count additions only.
 
-Use Export to download all boards as JSON before switching devices or clearing browser data. Import adds separate boards or replaces all data with confirmation. CSV, PNG and print capture the current board. Snapshot links include readable data in the URL fragment. Anyone with the link can see that snapshot. There is no live synchronization or revocation.
+Use Export to download all boards as JSON before switching devices or clearing browser data. Import adds separate boards or replaces all data with confirmation. CSV, PNG and print capture the current board. Snapshot links include readable data in the URL fragment. Anyone with the link can see that snapshot. Snapshot links do not sync or expire.
+
+## Equipment register
+
+Open **Equipment** from the mode selector, use the shortcut on Inventory or visit `/#equipment`. One independent register per browser origin lives in IndexedDB. Counter exports and read-only snapshots exclude the register. A tag identifies an individual tool even if several have the same model. Add tools individually or import a UTF-8 CSV with a header and three columns.
+
+```csv
+Tag,Model,Serial
+01,Drill,00010043
+02,Drill,00010047
+```
+
+Record a worker or crew at checkout. Each inspection has a timestamp, condition, optional note and optional photo. The app converts photos to JPEG with a maximum edge of 1600 pixels. Returning a damaged tool blocks checkout until **Edit tool** clears the repair hold. Open a tool’s history to compare or download images. The status and handoff CSV reports exclude image bytes. Use **Import & export → Back up register with photos** to move everything between devices. Backups contain personal information. Store them privately and protect the device with a screen lock. Clearing site data deletes the local register.
+
+### Optional Google connection
+
+1. Choose or create a project in [Google Cloud](https://console.cloud.google.com/projectselector2/home/dashboard). Enable the [Google Sheets API](https://console.cloud.google.com/apis/library/sheets.googleapis.com) and [Google Drive API](https://console.cloud.google.com/apis/library/drive.googleapis.com) in that project.
+2. In [Google Auth Platform](https://console.cloud.google.com/auth/overview), configure branding with the app name Klikeraj and your support and contact email. For personal testing use External in Testing and add your account under Audience → Test users. For organization-only access, use Internal if your Workspace supports it. Under Data Access add only `https://www.googleapis.com/auth/drive.file`.
+3. Under [Clients](https://console.cloud.google.com/auth/clients), create a **Web application** client. Add the exact authorized JavaScript origin `https://klikeraj.com`. Optionally add `http://localhost:3000` for local Vite development. Do not include a trailing slash, path or fragment. The popup token flow needs no redirect URI.
+4. Set `VITE_GOOGLE_CLIENT_ID` in Cloudflare Pages → klikeraj → Settings → Variables and Secrets for Production, then rebuild. For development put that variable in `.env.local` and restart Vite. Never put a client secret or refresh token in frontend code, build variables or chat.
+5. Sign in, create a private spreadsheet and save its URL. On a second device use the same Google account and client, paste the app-created spreadsheet URL and load it.
+
+### History and automatic sync
+
+IndexedDB and Google Sheets use one SCD Type 2 table. Each tag has one current row. Each registration, edit, issue or return closes the previous version and opens another. Read the Person column on the current row to find the holder. A return clears the holder. The app builds the two CSV reports and paired inspections from those versions. Keep the Inventory sheet headers and row order intact. Use Klikeraj to change the data. Equipment v1 backups migrate locally using the earliest recorded handoff, or import time if none exists. Link a fresh spreadsheet for legacy two-tab registers.
+
+With the equipment view open, online and signed in, the app pushes pending changes shortly after each save, retries on reconnect and checks for remote changes every 30 seconds. Close open dialogs to resume sync. Reloading or token expiry requires signing in again. The app checks the Drive version before each write. Use one editor at a time because Sheets does not provide transactional conflict resolution. If both copies changed, export a full local backup before loading the remote register. Reconcile differences manually.
+
+Google Sheets → Migrate to another Drive prompts for the destination account and copies the local register into a new spreadsheet and private Drive photo folder. Load the latest register first, verify the current holder and download a backup. The app uploads the local JPEGs, rewrites every photo URL and switches connections only after the new sheet saves. The original remains intact. Other devices need the new URL and access to the destination account. A failed transfer can leave partial files in Drive. Sharing a sheet does not automatically grant access to photos. Ending the Google session clears the in-memory token. To revoke access use [Google account connections](https://myaccount.google.com/connections).

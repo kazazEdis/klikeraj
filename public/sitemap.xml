@@ -1,1 +1,18 @@
-<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>https://klikeraj.com/</loc></url><url><loc>https://klikeraj.com/score-counter/</loc></url><url><loc>https://klikeraj.com/attendance-counter/</loc></url><url><loc>https://klikeraj.com/rep-counter/</loc></url></urlset>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  <url><loc>https://klikeraj.com/</loc></url>
+  <url><loc>https://klikeraj.com/score-counter/</loc></url>
+  <url><loc>https://klikeraj.com/attendance-counter/</loc></url>
+  <url><loc>https://klikeraj.com/rep-counter/</loc></url>
+  <url><loc>https://klikeraj.com/focus-counter/</loc></url>
+  <url><loc>https://klikeraj.com/habit-tracker/</loc></url>
+  <url><loc>https://klikeraj.com/inventory-counter/</loc></url>
+  <url><loc>https://klikeraj.com/countdown-counter/</loc></url>
+  <url><loc>https://klikeraj.com/hr/</loc></url>
+  <url><loc>https://klikeraj.com/hr/score-counter/</loc></url>
+  <url><loc>https://klikeraj.com/hr/attendance-counter/</loc></url>
+  <url><loc>https://klikeraj.com/hr/rep-counter/</loc></url>
+  <url><loc>https://klikeraj.com/hr/focus-counter/</loc></url>
+  <url><loc>https://klikeraj.com/hr/habit-tracker/</loc></url>
+  <url><loc>https://klikeraj.com/hr/inventory-counter/</loc></url>
+  <url><loc>https://klikeraj.com/hr/countdown-counter/</loc></url>
+</urlset>
