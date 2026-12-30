@@ -1,3 +1,4 @@
+import {useNavigation} from './navigation';
 import type {Named} from './model';
 import {createContext, useContext, useLayoutEffect, useState} from 'react';
 import hr from './hr.json';
@@ -5,7 +6,7 @@ import hr from './hr.json';
 const storageKey = 'klikeraj-language';
 type Language = 'en' | 'hr';
 const translations: Readonly<Record<string, string>> = hr;
-interface LocaleValue {
+interface LocaleValue extends ReturnType<typeof useNavigation> {
   lang: Language;
   setLang: (lang: Language) => void;
   t: (key: string) => string;
@@ -35,6 +36,8 @@ export function translate(lang: Language, key: string) {
     : key;
 }
 const Locale = createContext<LocaleValue>({
+  equipment: false,
+  navigate: (path) => location.assign(path),
   setLang: () => {},
   lang: 'en',
   t: (s) => s,
@@ -42,6 +45,7 @@ const Locale = createContext<LocaleValue>({
 });
 export const useLocale = () => useContext(Locale);
 export function Languages({children}: {children: React.ReactNode}) {
+  const {equipment, navigate} = useNavigation();
   const [lang, setLang] = useState(firstLanguage);
   const t = (key: string) => translate(lang, key);
   useLayoutEffect(() => {
@@ -50,8 +54,6 @@ export function Languages({children}: {children: React.ReactNode}) {
       'link[rel="canonical"]',
     );
     const url = new URL(window.location.href);
-    const equipment =
-      url.pathname.endsWith('/inventory-tracker/') || url.hash === '#equipment';
     url.pathname =
       (lang === 'hr' ? '/hr/' : '/') + (equipment ? 'inventory-tracker/' : '');
     if (url.hash === '#equipment') url.hash = '';
@@ -70,10 +72,10 @@ export function Languages({children}: {children: React.ReactNode}) {
     } catch {
       // The browser may disallow local storage.
     }
-  }, [lang]);
+  }, [lang, equipment]);
   const name = (x: Named) => (x.defaultName ? t(x.name) : x.name);
   return (
-    <Locale.Provider value={{lang, setLang, t, name}}>
+    <Locale.Provider value={{lang, setLang, t, name, equipment, navigate}}>
       {children}
     </Locale.Provider>
   );

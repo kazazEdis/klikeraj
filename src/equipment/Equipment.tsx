@@ -1,3 +1,4 @@
+import type {OwnerSession} from './useOwnerSession';
 import {refreshOnAction} from './polling';
 import {SyncStatus, useSheetCheck, changedTool} from './SyncStatus';
 import {dailyBackup} from './safety';
@@ -28,10 +29,19 @@ type Panel =
   | {title: 'History' | 'Edit item' | 'Check out' | 'Return'; tool: Tool};
 const filters = ['All items', 'Available', 'Checked out', 'On hold'] as const;
 
-export default function Equipment() {
-  return location.hash.startsWith('#team=') ? <Team /> : <PersonalEquipment />;
+export default function Equipment(session: OwnerSession) {
+  return location.hash.startsWith('#team=') ? (
+    <Team />
+  ) : (
+    <PersonalEquipment {...session} />
+  );
 }
-function PersonalEquipment() {
+function PersonalEquipment({
+  token,
+  updateToken,
+  sessionMessage,
+  expire,
+}: OwnerSession) {
   const {t, lang} = useLocale();
   const [data, set] = useState<State>();
   const [filter, choose] = useState<(typeof filters)[number]>('All items');
@@ -50,14 +60,6 @@ function PersonalEquipment() {
   const [panel, show] = useState<Panel>();
   const [busy, wait] = useState(false);
   const [error, fail] = useState('');
-  const [token, updateToken] = useState('');
-  const [sessionMessage, explain] = useState(() => {
-    const nav = performance.getEntriesByType?.('navigation')[0] as
-      PerformanceNavigationTiming | undefined;
-    return nav?.type === 'reload'
-      ? 'The page reloaded. Reconnect to your saved spreadsheet.'
-      : '';
-  });
   const [ready, setReady] = useState(false);
   useEffect(() => {
     if (configured && data?.link && !token)
@@ -67,18 +69,8 @@ function PersonalEquipment() {
   }, [data?.link, token]);
   function setToken(value: string) {
     updateToken(value);
-    explain('');
     setSyncError('');
   }
-  function expire() {
-    updateToken('');
-    explain('Google session expired. Sign in again.');
-  }
-  useEffect(() => {
-    if (!token) return;
-    const timer = setTimeout(expire, 55 * 60000);
-    return () => clearTimeout(timer);
-  }, [token]);
   const [online, setOnline] = useState(navigator.onLine);
   useEffect(() => {
     const update = () => setOnline(navigator.onLine);
@@ -201,7 +193,7 @@ function PersonalEquipment() {
     // Revalidate the saved link after either sign-in entry point.
     if (token && data?.link && (!panel || panel.title === 'Google Sheets'))
       void refresh();
-  }, [token]);
+  }, [token, data !== undefined]);
   function close() {
     show(undefined);
     fail('');

@@ -10,6 +10,11 @@ const container = document.getElementById('root');
 if (!container) {
   throw new Error('Missing app container');
 }
+// App renders a localized footer as the active route changes.
+if (!location.hash.startsWith('#view='))
+  document
+    .querySelectorAll('body > footer')
+    .forEach((footer) => footer.remove());
 const root = ReactDOM.createRoot(container);
 root.render(
   <React.StrictMode>

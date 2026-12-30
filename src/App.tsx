@@ -1,3 +1,4 @@
+import {useOwnerSession} from './equipment/useOwnerSession';
 import type {Workspace, Counter, Mode} from './model';
 import type {Panel, Edit, Open, Change} from './controls';
 import {lazy, Suspense, useEffect, useRef, useState} from 'react';
@@ -238,7 +239,7 @@ function Card({
   );
 }
 export default function App() {
-  const {t, name, lang} = useLocale();
+  const {t, name, lang, equipment, navigate} = useLocale();
   const [systemDark, setSystemDark] = useState(
     () => window.matchMedia?.('(prefers-color-scheme: dark)').matches,
   );
@@ -269,9 +270,10 @@ export default function App() {
   const b = active(data);
   const item = b.items.find((x) => x.id === id);
   const mode = b.mode || 'Classic';
-  const equipment =
-    window.location.hash === '#equipment' ||
-    location.pathname.endsWith('/inventory-tracker/');
+  const ownerSession = useOwnerSession();
+  useEffect(() => {
+    if (!location.hash) show('');
+  }, [equipment]);
   const instrument = dialMode(mode) && b.items.length > 0;
   const dark = data.theme === 'Dark' || (data.theme === 'System' && systemDark);
   const open: Open = (name, c) => {
@@ -553,7 +555,7 @@ export default function App() {
       <main className="wrap">
         {equipment ? (
           <Suspense fallback={<p>{t('Loading…')}</p>}>
-            <Equipment />
+            <Equipment {...ownerSession} />
           </Suspense>
         ) : (
           <>
@@ -584,7 +586,7 @@ export default function App() {
                   onChange={(e) => {
                     const target = e.target.value;
                     if (target === 'Equipment') {
-                      window.location.assign(
+                      navigate(
                         lang === 'hr' ? '/hr/inventory-tracker/' : '/inventory-tracker/',
                       );
                       return;
@@ -668,6 +670,12 @@ export default function App() {
           </>
         )}
       </main>
+      <footer className="wrap">
+        <a href={(lang === 'hr' ? '/hr/' : '/') + (equipment ? 'borrow-tracker/' : 'guides/')}>{lang === 'hr' ? 'Vodiči' : 'Guides'}</a>
+        {!equipment && <a href={lang === 'hr' ? '/hr/inventory-tracker/' : '/inventory-tracker/'}>{t('Inventory tracker')}</a>}
+        <a href={lang === 'hr' ? '/hr/privacy/' : '/privacy/'}>{lang === 'hr' ? 'Privatnost' : 'Privacy'}</a>
+        <a href={lang === 'hr' ? '/hr/terms/' : '/terms/'}>{lang === 'hr' ? 'Uvjeti' : 'Terms'}</a>
+      </footer>
       {panel && (
         <Modal
           key={panel}
