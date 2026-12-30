@@ -1,21 +1,219 @@
+:root {
+  --bg: #f8f8f5;
+  --ink: #1d201e;
+  --muted: #646863;
+  --line: #dedfd9;
+  --paper: white;
+  --danger: #aa321c;
+  color-scheme: light;
+}
+:root[data-theme="Dark"] {
+  --bg: #191a1c;
+  --ink: #fafaf7;
+  --muted: #bcbfba;
+  --line: #454745;
+  --paper: #28292c;
+  --danger: #ff997d;
+  color-scheme: dark;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="Light"]) {
+    --bg: #191a1c;
+    --ink: #fafaf7;
+    --muted: #bcbfba;
+    --line: #454745;
+    --paper: #28292c;
+    --danger: #ff997d;
+    color-scheme: dark;
+  }
+}
+* {
+  box-sizing: border-box;
+}
 body {
   margin: 0;
-  padding: 0;
-  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', 'Oxygen',
-    'Ubuntu', 'Cantarell', 'Fira Sans', 'Droid Sans', 'Helvetica Neue',
+  background: var(--bg);
+  color: var(--ink);
+  font:
+    16px/1.5 system-ui,
     sans-serif;
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
-  background: #2C3A6A;
 }
-
-body::-webkit-scrollbar {
-  display: none;  /* Safari and Chrome */
-  -ms-overflow-style: none;  /* Internet Explorer 10+ */
-  scrollbar-width: none;  /* Firefox */
+button,
+input,
+select {
+  font: inherit;
+  color: inherit;
 }
-
-code {
-  font-family: source-code-pro, Menlo, Monaco, Consolas, 'Courier New',
-    monospace;
+button,
+a {
+  color: inherit;
+  touch-action: manipulation;
+}
+button {
+  border: none;
+  background: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  cursor: pointer;
+  font-size: 14px;
+  font-weight: 600;
+  min-height: 44px;
+  min-width: 44px;
+  padding: 0 10px;
+  border-radius: 12px;
+  transition:
+    background 0.16s,
+    transform 0.15s;
+  overflow-wrap: anywhere;
+}
+button:hover:not(:disabled) {
+  background: #8882;
+}
+button:active:not(:disabled) {
+  transform: scale(0.96);
+}
+button:disabled {
+  opacity: 0.42;
+  cursor: default;
+}
+:focus-visible {
+  outline: 3px solid #3475ed;
+  outline-offset: 2px;
+}
+svg {
+  flex: none;
+}
+.wrap {
+  width: min(1120px, 91%);
+  margin: auto;
+}
+.row,
+nav,
+.logo,
+.controls,
+.tools,
+.fields {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.row {
+  justify-content: space-between;
+}
+header {
+  border-bottom: 1px solid var(--line);
+  background: var(--paper);
+}
+header .wrap {
+  height: 80px;
+}
+.logo {
+  text-decoration: none;
+  font-weight: 800;
+  letter-spacing: -1.3px;
+  font-size: 25px;
+}
+nav button:last-child {
+  border: 1px solid var(--line);
+  border-radius: 50%;
+}
+.heading {
+  margin: 54px 0 28px;
+}
+h1,
+h2,
+h3,
+p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+h1 button {
+  padding: 0;
+  text-align: left;
+  font-size: clamp(28px, 4vw, 44px);
+  line-height: 1.2;
+  font-weight: 750;
+  letter-spacing: -0.05em;
+  justify-content: start;
+}
+small,
+.tools {
+  color: var(--muted);
+  font-size: 14px;
+}
+.heading small {
+  display: block;
+  margin-top: 8px;
+}
+.primary,
+.toast {
+  color: var(--bg);
+  background: var(--ink);
+  padding: 0 20px;
+  min-height: 50px;
+  border-radius: 16px;
+  flex: none;
+  font-size: 15px;
+}
+.primary:hover:not(:disabled) {
+  background: var(--ink);
+  opacity: 0.88;
+}
+.tools {
+  margin-bottom: 18px;
+  justify-content: start;
+}
+.tools > button:last-child {
+  margin-left: auto;
+}
+.seg {
+  background: var(--paper);
+  border: 1px solid var(--line);
+  padding: 3px;
+  border-radius: 13px;
+  display: flex;
+}
+.seg button {
+  min-height: 34px;
+  min-width: 40px;
+  border-radius: 9px;
+}
+.seg [aria-pressed="true"] {
+  background: var(--line);
+  color: var(--ink);
+}
+input,
+select {
+  min-width: 0;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  padding: 10px;
+  border-radius: 10px;
+  width: 100%;
+  font-size: 16px;
+}
+.tools input {
+  max-width: 230px;
+}
+footer.wrap {
+  margin-top: 110px;
+  border-top: 1px solid var(--line);
+  padding: 26px 0 50px;
+  color: var(--muted);
+  font-size: 14px;
+}
+footer summary {
+  cursor: pointer;
+  font-weight: 650;
+  color: var(--ink);
+}
+footer p {
+  max-width: 740px;
+  margin: 12px 0;
+}
+footer a {
+  display: inline-block;
+  margin: 12px 24px 0 0;
 }
