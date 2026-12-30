@@ -1,0 +1,22 @@
+name: Notify IndexNow
+on:
+  push:
+    branches: [main]
+    paths: ['**/index.html', 'index.html']
+permissions:
+  contents: read
+jobs:
+  submit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Submit changed public pages after deployment
+        env:
+          BEFORE: ${{ github.event.before }}
+          SUBMIT_INDEXNOW: 'true'
+        run: |
+          git diff --name-only -z "$BEFORE" HEAD -- '*index.html' | xargs -0 -r node scripts/indexnow.mjs

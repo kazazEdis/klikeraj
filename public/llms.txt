@@ -1,21 +1,27 @@
 # Klikeraj
 
-> Klikeraj is a free English and Croatian browser app for tally counters and construction tool checkout. Personal counters work offline after the first visit and do not require a Google account.
+> Klikeraj is a free English and Croatian browser app for tally counters and item lending and returns. Personal counters work offline after the first visit and do not require a Google account.
 
 ## Official guides
+
+- [Borrow tracker for items you lend out](https://klikeraj.com/borrow-tracker/)
+- [Free tool inventory and checkout template](https://klikeraj.com/tool-inventory-template/)
 
 - [Markdown directory](https://klikeraj.com/guides/index.md): English guides in Markdown.
 - [Klikeraj](https://klikeraj.com/): Count scores, visitors, habits and repetitions, then export results.
 - [Getting started](https://klikeraj.com/guides/): Using multiple counters, local storage, backups and exports.
-- [Inventory tracker](https://klikeraj.com/inventory-tracker/): Register equipment and check tools in or out.
+- [Inventory tracker](https://klikeraj.com/inventory-tracker/): Track loans of books, cameras, laptops, tools and more.
 - [Tool tracking](https://klikeraj.com/tool-tracking/): QR labels, custody, photos and shift reports. Shared inventories use Google Sheets and Drive and require an internet connection.
 - [Privacy](https://klikeraj.com/privacy/): Local and shared data, account permissions and retention.
 
 ## Hrvatski
 
+- [Evidencija posudbi i povrata stvari](https://klikeraj.com/hr/borrow-tracker/)
+- [Besplatan predložak za inventuru i zaduženje alata](https://klikeraj.com/hr/tool-inventory-template/)
+
 - [Vodiči u Markdownu](https://klikeraj.com/hr/guides/index.md): Hrvatski vodiči.
-- [Klikeraj](https://klikeraj.com/hr/): Besplatni online brojač i evidencija alata.
+- [Klikeraj](https://klikeraj.com/hr/): Besplatni online brojač i evidencija posudbi.
 - [Vodiči](https://klikeraj.com/hr/guides/): Brojanje, izvoz i povezivanje Google tablica.
-- [Evidencija opreme](https://klikeraj.com/hr/inventory-tracker/): Zaduživanje i povrat alata.
+- [Evidencija opreme](https://klikeraj.com/hr/inventory-tracker/): Posudbe knjiga, računala, alata i drugih predmeta.
 - [Praćenje alata](https://klikeraj.com/hr/tool-tracking/): Zaduživanje i povrat opreme na gradilištu.
 - [Privatnost](https://klikeraj.com/hr/privacy/): Pohrana i uklanjanje podataka.

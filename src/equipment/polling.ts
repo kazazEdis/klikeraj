@@ -1,35 +1,17 @@
-const activeDelay = 5000;
-const idleDelay = 30000;
-const idleAfter = 30000;
-const activityEvents = ['pointerdown', 'keydown', 'scroll'];
-
-// A tab switch can deliver visibilitychange and focus together. Use a single
-// timer and serialize checks, including a return during an outstanding request.
-export function pollWhileVisible(
+// React handles edits and manual refresh directly. Delay other interactions
+// until after click handlers so opening a dialog can cancel the pending check.
+export function refreshOnAction(
   check: () => Promise<unknown>,
-  initialDelay = activeDelay,
+  pendingSave = false,
 ) {
   let timer: number | undefined;
   let stopped = false;
   let running = false;
   let queued = false;
-  let resumed = -Infinity;
-
-  let lastActivity = performance.now();
-  let due = Infinity;
+  let lastCheck = -Infinity;
 
   function available() {
     return !stopped && !document.hidden && navigator.onLine;
-  }
-  function activity() {
-    if (!available()) return;
-    lastActivity = performance.now();
-    if (!running && due > lastActivity + activeDelay) schedule(activeDelay);
-  }
-  function schedule(delay: number) {
-    window.clearTimeout(timer);
-    due = performance.now() + delay;
-    if (available()) timer = window.setTimeout(run, delay);
   }
   async function run() {
     window.clearTimeout(timer);
@@ -38,42 +20,43 @@ export function pollWhileVisible(
       queued = true;
       return;
     }
+    lastCheck = performance.now();
     running = true;
     try {
       await check();
     } finally {
       running = false;
-      const idle = performance.now() - lastActivity >= idleAfter;
-      schedule(queued ? 0 : idle ? idleDelay : activeDelay);
+      if (queued && available()) timer = window.setTimeout(run, 0);
       queued = false;
     }
   }
-  function visibility() {
+  function resume() {
     window.clearTimeout(timer);
     queued = false;
-    if (!available()) return;
-    resumed = performance.now();
-    lastActivity = resumed;
-    void run();
+    if (available()) void run();
   }
   function focus() {
-    if (!running && performance.now() - resumed > 500) visibility();
+    if (!running && performance.now() - lastCheck > 500) void run();
   }
-  document.addEventListener('visibilitychange', visibility);
+  function action() {
+    if (!available() || running || performance.now() - lastCheck < 5000) return;
+    window.clearTimeout(timer);
+    timer = window.setTimeout(run, 300);
+  }
+  const events = ['click', 'input', 'change'];
+  for (const event of events) window.addEventListener(event, action);
+  document.addEventListener('visibilitychange', resume);
   window.addEventListener('focus', focus);
-  window.addEventListener('online', visibility);
-  window.addEventListener('offline', visibility);
-  for (const event of activityEvents)
-    window.addEventListener(event, activity, true);
-  schedule(initialDelay);
+  window.addEventListener('online', resume);
+  window.addEventListener('offline', resume);
+  if (pendingSave && available()) timer = window.setTimeout(run, 600);
   return () => {
     stopped = true;
     window.clearTimeout(timer);
-    document.removeEventListener('visibilitychange', visibility);
+    for (const event of events) window.removeEventListener(event, action);
+    document.removeEventListener('visibilitychange', resume);
     window.removeEventListener('focus', focus);
-    window.removeEventListener('online', visibility);
-    window.removeEventListener('offline', visibility);
-    for (const event of activityEvents)
-      window.removeEventListener(event, activity, true);
+    window.removeEventListener('online', resume);
+    window.removeEventListener('offline', resume);
   };
 }

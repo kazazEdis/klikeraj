@@ -3,10 +3,10 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Inventory Tracker for Tools and Equipment | Klikeraj</title>
+    <title>Free Inventory and Item Lending Tracker | Klikeraj</title>
     <meta
       name="description"
-      content="Track construction tools by tag, site and worker. Scan QR labels, compare condition photos and print daily handover reports offline."
+      content="Track who borrowed your books, laptops, cameras or tools. Record due dates, scan QR tags and compare return photos. Optional Google Sheets sync."
     />
     <link rel="canonical" href="https://klikeraj.com/inventory-tracker/" />
     <link
@@ -20,6 +20,13 @@
       href="https://klikeraj.com/hr/inventory-tracker/"
     />
     <link rel="icon" href="/favicon.svg" />
+    <link
+      rel="preload"
+      href="/fonts/inter-latin-wght-normal.woff2"
+      as="font"
+      type="font/woff2"
+      crossorigin
+    />
     <link rel="stylesheet" href="/fonts.css" />
     <script type="module" src="/src/appearance.ts"></script>
     <link rel="manifest" href="/manifest.json" />
@@ -29,16 +36,17 @@
   <body>
     <div id="root">
       <main>
-        <h1>Inventory Tracker for Tools and Equipment</h1>
+        <h1>Free Inventory and Item Lending Tracker</h1>
         <p>
-          Track construction tools by tag, site and worker. Scan QR labels,
-          compare condition photos and print daily handover reports offline.
+          Track who borrowed your books, laptops, cameras or tools. Record due
+          dates, scan QR tags and compare return photos. Optional Google Sheets
+          sync.
         </p>
       </main>
     </div>
     <script type="module" src="/src/index.tsx"></script>
     <footer class="wrap">
-      <a href="/tool-tracking/">Guides</a><a href="/privacy/">Privacy</a
+      <a href="/borrow-tracker/">Guides</a><a href="/privacy/">Privacy</a
       ><a href="/terms/">Terms</a>
     </footer>
   </body>

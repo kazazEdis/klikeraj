@@ -1,4 +1,4 @@
-import {pollWhileVisible} from './polling';
+import {refreshOnAction} from './polling';
 import {SyncStatus, useSheetCheck, changedTool} from './SyncStatus';
 import {useEffect, useRef, useState} from 'react';
 import {useLocale} from '../locale';
@@ -144,7 +144,7 @@ export default function Team() {
           lock('Access unavailable. Sign in again or contact the owner.');
       }
     }
-    const stop = pollWhileVisible(check);
+    const stop = refreshOnAction(check);
     return () => {
       live = false;
       stop();
@@ -275,7 +275,7 @@ export default function Team() {
           filterBy(undefined);
           find(target.tag);
           notify(
-            'This tool changed. Review its latest status before continuing.',
+            'This item changed. Review its latest status before continuing.',
           );
           return;
         }
@@ -397,13 +397,13 @@ export default function Team() {
           <input
             type="search"
             aria-label={t('Search equipment')}
-            placeholder={t('Tag, model, serial or worker')}
+            placeholder={t('Tag, name, serial or borrower')}
             value={query}
             onChange={(e) => find(e.target.value)}
           />
         </label>
         <div className="eq-list">
-          {!tools.length && <p>{t('No matching tools.')}</p>}
+          {!tools.length && <p>{t('No matching items.')}</p>}
           {tools.map((x) => {
             const loan = open.get(x.tag);
             return (

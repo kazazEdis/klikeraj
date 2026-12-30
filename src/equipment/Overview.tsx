@@ -52,7 +52,7 @@ export function Overview({
       </summary>
       <p>
         {t('Recorded value')} · {data.tools.filter((x) => x.cost).length}/
-        {data.tools.length} {t('All tools').toLowerCase()} ·{' '}
+        {data.tools.length} {t('All items').toLowerCase()} ·{' '}
         {t('Utilization over 30 days')}{' '}
         {Math.round((duration * 100) / (30 * 86400000 * data.tools.length))}%
       </p>
@@ -88,7 +88,7 @@ export function Overview({
                 </button>
               ))}
         {!(view === 'Current holders' ? custody.size : history.length) && (
-          <small>{t('No matching tools.')}</small>
+          <small>{t('No matching items.')}</small>
         )}
       </div>
     </details>

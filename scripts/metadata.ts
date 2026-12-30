@@ -17,7 +17,7 @@ export function metadata(path: string, html: string) {
   if (
     !title ||
     !description ||
-    !html.includes('rel="canonical" href="' + url + '"')
+    !html.replace(/\s+/g, ' ').includes('rel="canonical" href="' + url + '"')
   )
     throw Error('Missing metadata for ' + path);
   const tags = [

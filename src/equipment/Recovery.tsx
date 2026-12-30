@@ -78,7 +78,7 @@ export function Merge({data, run, commit, token}: Actions & {token: string}) {
               );
               return;
             }
-            if (!confirm(t('Combine changes to different tools and sync?')))
+            if (!confirm(t('Combine changes to different items and sync?')))
               return;
             await backup(data);
             await commit(result.merged, remote.photos);

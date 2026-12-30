@@ -52,7 +52,7 @@ export function ToolForm({tool, data, commit, run}: Actions & {tool?: Tool}) {
             (x) => x !== tool && x.tag.toUpperCase() === next.tag.toUpperCase(),
           )
         ) {
-          setError('Use a unique tag and enter the model.');
+          setError('Use a unique tag and enter a name or model.');
           return;
         }
         const tools = tool
@@ -62,7 +62,7 @@ export function ToolForm({tool, data, commit, run}: Actions & {tool?: Tool}) {
       }}
     >
       <label>
-        {t('Tool tag')}
+        {t('Item tag')}
         <input
           name="tag"
           placeholder="01"
@@ -73,10 +73,10 @@ export function ToolForm({tool, data, commit, run}: Actions & {tool?: Tool}) {
         />
       </label>
       <label>
-        {t('Model')}
+        {t('Name or model')}
         <input
           name="model"
-          placeholder="Bosch GBH 240"
+          placeholder={t('Travel tripod')}
           required
           maxLength={100}
           defaultValue={tool?.model}
@@ -92,7 +92,7 @@ export function ToolForm({tool, data, commit, run}: Actions & {tool?: Tool}) {
         />
       </label>
       <label>
-        {t('Site')}
+        {t('Location')}
         <input
           name="site"
           maxLength={100}
@@ -165,7 +165,7 @@ export function ToolForm({tool, data, commit, run}: Actions & {tool?: Tool}) {
       )}
       {error && <p role="alert">{t(error)}</p>}
       <button className="primary">
-        {t(tool ? 'Save changes' : 'Add tool')}
+        {t(tool ? 'Save changes' : 'Add item')}
       </button>
     </form>
   );
@@ -342,11 +342,11 @@ export function Inspect({
         {!!eligible.length && (
           <details>
             <summary>
-              {t('Include more tools')} · {more.length}
+              {t('Include more items')} · {more.length}
             </summary>
             <small>
               {t(
-                'The same condition, photos and signature apply to all selected tools. Record exceptions separately.',
+                'The same condition, photos and signature apply to all selected items. Record exceptions separately.',
               )}
             </small>
             <div className="bulk-list">
@@ -387,7 +387,7 @@ export function Inspect({
         {condition === 'Damaged' && (
           <small className="danger">
             {t(
-              'Damage requires a photo. Selected tools will be placed on hold.',
+              'Damage requires a photo. Selected items will be placed on hold.',
             )}
           </small>
         )}
@@ -471,7 +471,7 @@ export function Log({
         <small>{tool.serial || t('No serial number')}</small>
         <button onPointerDown={prepare} onClick={(e) => edit(e.currentTarget)}>
           <Icon name="edit" />
-          {t('Edit tool')}
+          {t('Edit item')}
         </button>
       </div>
       <p>

@@ -16,7 +16,7 @@ function localize(home: string) {
     .replace('<html lang="en"', '<html lang="hr"')
     .replace(
       /<title>.*?<\/title>/s,
-      '<title>Klikeraj – Besplatni online brojač i evidencija alata</title>',
+      '<title>Klikeraj – Besplatni online brojač i evidencija posudbi</title>',
     )
     .replace(
       'rel="canonical" href="https://klikeraj.com/"',
@@ -32,7 +32,7 @@ function localize(home: string) {
     )
     .replace(
       /name="description"\s+content="[^"]+"/,
-      'name="description" content="Klikeraj je besplatni online brojač i evidencija alata. Broji bez interneta, izvezi CSV ili prati zaduženja opreme uz QR oznake i fotografije."',
+      'name="description" content="Klikeraj je besplatni online brojač i evidencija posudbi. Broji bez interneta, izvezi CSV ili prati posudbe uz QR oznake i fotografije."',
     )
     .replace(
       'Keep multiple counts, set goals and export results on your phone or computer.',
@@ -41,7 +41,7 @@ function localize(home: string) {
     .replace('Free online tally counter</h1>', 'Besplatni online brojač</h1>')
     .replace(
       /<p id="intro">.*?<\/p>/s,
-      '<p id="intro">Broji bodove, ljude ili ponavljanja bez prijave i interneta. Prati alate, radnike i fotografije stanja u evidenciji opreme.</p>',
+      '<p id="intro">Broji bodove, ljude ili ponavljanja bez prijave i interneta. Prati posudbe, rokove i fotografije stanja u evidenciji opreme.</p>',
     )
     .replace(
       'Enable JavaScript to use the counters.',

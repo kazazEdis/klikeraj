@@ -53,9 +53,19 @@ for (const path of pages) {
   assert.equal(doc.querySelectorAll('h1').length, 1, path);
   titles.add(doc.title);
   descs.add(doc.querySelector('[name=description]').content);
+  for (const link of doc.querySelectorAll('a[download]')) {
+    assert.equal(link.origin, site);
+    assert.match(link.pathname, /^\/downloads\/[a-z-]+\.(xlsx|csv)$/);
+    const file = fs.readFileSync('build' + link.pathname);
+    if (link.pathname.endsWith('.csv'))
+      assert.match(file.toString(), /^Tag,Model,Serial\n/);
+    else assert.equal(file.subarray(0, 2).toString(), 'PK');
+  }
   paths.set(
     path,
-    [...doc.links].filter((l) => l.origin === site).map((l) => l.pathname),
+    [...doc.links]
+      .filter((l) => l.origin === site && !l.hasAttribute('download'))
+      .map((l) => l.pathname),
   );
 }
 const seen = new Set(['/']);

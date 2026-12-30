@@ -29,7 +29,7 @@ export function Files({data, run, commit}: Actions) {
   );
   return (
     <>
-      <h3>{t('Import tools')}</h3>
+      <h3>{t('Import items')}</h3>
       <small>{t('CSV columns in order')} — Tag, Model, Serial</small>
       <label>
         {t('Choose CSV')}
@@ -70,7 +70,7 @@ export function Files({data, run, commit}: Actions) {
               )
             }
           >
-            {t('Import tools')} ({preview.length})
+            {t('Import items')} ({preview.length})
           </button>
         </>
       )}
@@ -78,7 +78,7 @@ export function Files({data, run, commit}: Actions) {
       <Recovery {...{data, run, commit}} />
       <div className="options">
         <button onClick={() => download('tools.csv', csv(rows[0]), 'text/csv')}>
-          {t('Tool status')} · CSV
+          {t('Item status')} · CSV
         </button>
         <button
           onClick={() => download('handoffs.csv', csv(rows[1]), 'text/csv')}
@@ -185,7 +185,7 @@ export function Sheets({
       if (
         !confirm(
           t(
-            'Add a new Inventory tab with your local tools? Existing tabs stay unchanged. Everyone with spreadsheet access can see your inventory.',
+            'Add a new Inventory tab with your local items? Existing tabs stay unchanged. Everyone with spreadsheet access can see your inventory.',
           ),
         )
       )
@@ -271,7 +271,7 @@ export function Sheets({
           {!data.link && (
             <small>
               {t(
-                'Start empty or include the tools saved here. Klikeraj creates the spreadsheet and photo folder for you.',
+                'Start empty or include the items saved here. Klikeraj creates the spreadsheet and photo folder for you.',
               )}
             </small>
           )}

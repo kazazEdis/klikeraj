@@ -1,4 +1,4 @@
-import {pollWhileVisible} from './polling';
+import {refreshOnAction} from './polling';
 import {SyncStatus, useSheetCheck, changedTool} from './SyncStatus';
 import {dailyBackup} from './safety';
 import {reconcile as mergeChanges} from './reconcile';
@@ -21,11 +21,11 @@ const actions = ['Scan QR', 'People', 'Shift report', 'QR labels'] as const;
 type Panel =
   | {title: (typeof actions)[number]; tool?: undefined}
   | {
-      title: 'Share' | 'Add tool' | 'Google Sheets' | 'Import & export';
+      title: 'Share' | 'Add item' | 'Google Sheets' | 'Import & export';
       tool?: undefined;
     }
-  | {title: 'History' | 'Edit tool' | 'Check out' | 'Return'; tool: Tool};
-const filters = ['All tools', 'Available', 'Checked out', 'On hold'] as const;
+  | {title: 'History' | 'Edit item' | 'Check out' | 'Return'; tool: Tool};
+const filters = ['All items', 'Available', 'Checked out', 'On hold'] as const;
 
 export default function Equipment() {
   return location.hash.startsWith('#team=') ? <Team /> : <PersonalEquipment />;
@@ -33,7 +33,7 @@ export default function Equipment() {
 function PersonalEquipment() {
   const {t, lang} = useLocale();
   const [data, set] = useState<State>();
-  const [filter, choose] = useState<(typeof filters)[number]>('All tools');
+  const [filter, choose] = useState<(typeof filters)[number]>('All items');
   const [search, find] = useState('');
   const [site, selectSite] = useState('');
   const [dueOnly, limitDue] = useState(false);
@@ -171,7 +171,7 @@ function PersonalEquipment() {
   }
   useEffect(() => {
     if (!token || !data?.link || panel || busy) return;
-    return pollWhileVisible(() => refresh(true), 600);
+    return refreshOnAction(() => refresh(true), data.dirty);
   }, [data, token, panel, busy]);
   useEffect(() => {
     // Revalidate the saved link when a new Google session starts in Settings.
@@ -223,7 +223,7 @@ function PersonalEquipment() {
     set(saved);
     setSyncError('');
     close();
-    choose('All tools');
+    choose('All items');
     find('');
     selectSite('');
     limitDue(false);
@@ -246,7 +246,7 @@ function PersonalEquipment() {
       (next.title !== 'History' && changedTool(current, fresh, tag))
     ) {
       close();
-      notify('This tool changed. Review its latest status before continuing.');
+      notify('This item changed. Review its latest status before continuing.');
       return;
     }
     show({...next, tool: updated});
@@ -268,7 +268,7 @@ function PersonalEquipment() {
     (x) =>
       (!site || site === x.site) &&
       (!dueOnly || due(x)) &&
-      (filter === 'All tools' || status(x) === filter) &&
+      (filter === 'All items' || status(x) === filter) &&
       [
         x.tag,
         x.model,
@@ -316,10 +316,10 @@ function PersonalEquipment() {
             className="primary"
             disabled={syncing}
             onPointerDown={sheet.prepare}
-            onClick={(e) => void begin({title: 'Add tool'}, e.currentTarget)}
+            onClick={(e) => void begin({title: 'Add item'}, e.currentTarget)}
           >
             <Icon name="plus" />
-            {t('Add tool')}
+            {t('Add item')}
           </button>
         </div>
       </div>
@@ -376,7 +376,7 @@ function PersonalEquipment() {
         <Overview
           data={data}
           select={(tag) => {
-            choose('All tools');
+            choose('All items');
             selectSite('');
             limitDue(false);
             find(tag);
@@ -387,7 +387,7 @@ function PersonalEquipment() {
         {filters.map((f) => (
           <button key={f} aria-pressed={f === filter} onClick={() => choose(f)}>
             <b>
-              {f === 'All tools'
+              {f === 'All items'
                 ? data.tools.length
                 : data.tools.filter((x) => status(x) === f).length}
             </b>
@@ -398,10 +398,10 @@ function PersonalEquipment() {
       {!data.tools.length ? (
         <div className="eq-empty">
           <Icon name="box" size={40} />
-          <h2>{t('Start your equipment register')}</h2>
+          <h2>{t('What do you lend out?')}</h2>
           <p>
             {t(
-              'Give each tool a tag. Record who takes it and compare photos when it comes back.',
+              'Add a book, laptop, camera or tool. Track who has it, when it’s due and how it looks on return.',
             )}
           </p>
           <button
@@ -409,7 +409,7 @@ function PersonalEquipment() {
             disabled={syncing}
             onClick={() => show({title: 'Import & export'})}
           >
-            {t('Import tools from CSV')}
+            {t('Import items from CSV')}
           </button>
         </div>
       ) : (
@@ -417,11 +417,11 @@ function PersonalEquipment() {
           <div className="row field-filter">
             {sites.length > 0 && (
               <select
-                aria-label={t('Site')}
+                aria-label={t('Location')}
                 value={site}
                 onChange={(e) => selectSite(e.target.value)}
               >
-                <option value="">{t('All sites')}</option>
+                <option value="">{t('All locations')}</option>
                 {sites.map((s) => (
                   <option key={s}>{s}</option>
                 ))}
@@ -439,19 +439,19 @@ function PersonalEquipment() {
               type="search"
               value={search}
               onChange={(e) => find(e.target.value)}
-              placeholder={t('Tag, model, serial or worker')}
+              placeholder={t('Tag, name, serial or borrower')}
               aria-label={t('Search equipment')}
             />
           </label>
           <div className="eq-list">
-            {!tools.length && <p>{t('No matching tools.')}</p>}
+            {!tools.length && <p>{t('No matching items.')}</p>}
             {tools.map((x) => {
               const loan = open.get(x.tag);
               const latest = last.get(x.tag);
               const action = loan
                 ? 'Return'
                 : x.hold
-                  ? 'Edit tool'
+                  ? 'Edit item'
                   : 'Check out';
               const earlier =
                 loan && localDay(Date.parse(loan.out.time)) < localDay();
@@ -594,7 +594,7 @@ function PersonalEquipment() {
                 />
               )}
               {panel.title === 'QR labels' && <Labels tools={data.tools} />}
-              {(panel.title === 'Add tool' || panel.title === 'Edit tool') && (
+              {(panel.title === 'Add item' || panel.title === 'Edit item') && (
                 <ToolForm {...props} tool={tool} />
               )}
               {tool &&
@@ -607,7 +607,7 @@ function PersonalEquipment() {
                   data={data}
                   prepare={sheet.prepare}
                   edit={(button) =>
-                    void begin({title: 'Edit tool', tool}, button)
+                    void begin({title: 'Edit item', tool}, button)
                   }
                 />
               )}

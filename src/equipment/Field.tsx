@@ -6,7 +6,9 @@ import {people, savePeople} from './directory';
 import {Photo} from './Media';
 
 function tagUrl(tag: string) {
-  return 'https://klikeraj.com/inventory-tracker/#tag=' + encodeURIComponent(tag);
+  return (
+    'https://klikeraj.com/inventory-tracker/#tag=' + encodeURIComponent(tag)
+  );
 }
 export function Labels({tools}: {tools: Tool[]}) {
   const {t} = useLocale();
@@ -86,7 +88,7 @@ export function Scanner({select}: {select: (tag: string) => boolean}) {
           if (code) {
             const tool = decodeTag(code.data);
             if (tool && target.current(tool)) return;
-            set('Unknown tool. Check the register or enter the tag.');
+            set('Unknown item. Check the register or enter the tag.');
           }
         }
         timeout = window.setTimeout(tick, 230);
@@ -112,14 +114,14 @@ export function Scanner({select}: {select: (tag: string) => boolean}) {
         onSubmit={(e) => {
           e.preventDefault();
           if (!select(String(new FormData(e.currentTarget).get('tag')).trim()))
-            set('No matching tools.');
+            set('No matching items.');
         }}
       >
         <label>
-          {t('Tool tag')}
+          {t('Item tag')}
           <input name="tag" required />
         </label>
-        <button>{t('Find tool')}</button>
+        <button>{t('Find item')}</button>
       </form>
     </>
   );

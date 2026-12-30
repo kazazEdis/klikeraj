@@ -58,11 +58,11 @@ export function Languages({children}: {children: React.ReactNode}) {
     if (canonical) canonical.href = 'https://klikeraj.com' + url.pathname;
     document.title = equipment
       ? lang === 'hr'
-        ? 'Evidencija alata i praćenje opreme | Klikeraj'
-        : 'Inventory Tracker for Tools and Equipment | Klikeraj'
+        ? 'Evidencija posudbi i povrata predmeta | Klikeraj'
+        : 'Free Inventory and Item Lending Tracker | Klikeraj'
       : lang === 'hr'
-        ? 'Klikeraj – Besplatni online brojač i evidencija alata'
-        : 'Klikeraj – Free Online Tally Counter and Tool Tracker';
+        ? 'Klikeraj – Besplatni online brojač i evidencija posudbi'
+        : 'Klikeraj – Free Online Tally Counter and Item Lending Tracker';
     url.searchParams.delete('lang');
     window.history.replaceState(null, '', url);
     try {

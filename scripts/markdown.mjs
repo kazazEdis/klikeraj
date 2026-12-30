@@ -51,3 +51,7 @@ for (const [, url] of sitemap.matchAll(/<loc>(.*?)<\/loc>/g)) {
   );
 }
 appendFileSync('build/_headers', '\n' + headers.join('\n'));
+
+// A public build marker lets IndexNow wait for the Pages deployment.
+if (process.env.CF_PAGES_COMMIT_SHA)
+  writeFileSync('build/search-revision.txt', process.env.CF_PAGES_COMMIT_SHA);
