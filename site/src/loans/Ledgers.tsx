@@ -1,11 +1,11 @@
-import {layouts, preset, templates, type Template} from './workflow';
+import {preset, templates, type Template} from './workflow';
 import Custom from './Custom';
 import {useEffect, useState} from 'react';
 import {useLocale} from '../locale';
 import {
   addLedger,
-  listLedgers,
   createLedger,
+  listLedgers,
   currencies,
   type Ledger,
 } from './ledger';
@@ -19,39 +19,23 @@ import {
 import Loans from './Loans';
 import './loans.css';
 
-type Kind = Template | 'Inventory tracker' | 'Currency' | 'Other loans';
-const isTemplate = (kind: Kind): kind is Template => kind in templates;
-const proposed: [title: string, kinds: [Kind, string][]][] = [
-  [
-    'Proposed templates',
-    [
-      ['Lending & borrowing', 'Who borrowed what, and whether it came back.'],
-      ['Money', 'Who owes whom, from request to repayment.'],
-      ['Shared expenses', 'Household or trip costs with receipts.'],
-      ['Carpool', 'Drivers, routes, passengers and costs.'],
-      ['Work hours', 'Hours by person, from logged to paid.'],
-      ['Maintenance', 'Faults and repairs with photos and costs.'],
-      ['Vehicle log', 'Mileage, fuel and costs.'],
-      ['Shared resources', 'Reservations for rooms, vehicles or equipment.'],
-      ['Inventory & logistics', 'Goods received, stored, issued and returned.'],
-    ],
-  ],
-  [
-    'Google Sheets and signed records',
-    [
-      ['Inventory tracker', 'Tagged items with QR labels, photos and team access.'],
-      ['Currency', 'Loans both people confirm with signed files.'],
-      ['Other loans', 'Lent items both people confirm with signed files.'],
-    ],
-  ],
-];
+const summaries: Partial<Record<string, string>> = {
+  'Lending & borrowing': 'Who borrowed what, and whether it came back.',
+  Money: 'Who owes whom, from request to repayment.',
+  'Shared expenses': 'Household or trip costs with receipts.',
+  Carpool: 'Drivers, routes, passengers and costs.',
+  'Work hours': 'Hours by person, from logged to paid.',
+  Maintenance: 'Faults and repairs with photos and costs.',
+  'Vehicle log': 'Mileage, fuel and costs.',
+  'Shared resources': 'Reservations for rooms, vehicles or equipment.',
+  'Inventory & logistics': 'Goods received, stored, issued and returned.',
+};
 export default function Ledgers() {
   const {t, lang, navigate} = useLocale();
   const [ledgers, set] = useState<Ledger[]>([]);
   const [active, open] = useState<Ledger>();
-  const [type, choose] = useState<Kind>();
-  // Undefined until the list loads. New visitors see the templates at once.
-  const [creating, create] = useState<boolean>();
+  const [type, choose] = useState('Lending & borrowing');
+  const [creating, create] = useState(false);
   const [failed, fail] = useState(false);
   const [busy, wait] = useState(false);
   const [invalid, reject] = useState(false);
@@ -59,10 +43,7 @@ export default function Ledgers() {
   const items = [{id: '', name: t('Main inventory')}, ...inventories()];
   useEffect(() => {
     listLedgers()
-      .then((list) => {
-        set(list);
-        create((old) => old ?? !list.length);
-      })
+      .then(set)
       .catch(() => fail(true));
   }, []);
   async function restore(input: HTMLInputElement) {
@@ -92,14 +73,6 @@ export default function Ledgers() {
       .then(set)
       .catch(() => fail(true));
   }
-  function freeName(kind: Kind) {
-    const taken = [...items, ...ledgers].map((x) => x.name.toLowerCase());
-    const name = t(kind);
-    let result = name;
-    for (let i = 2; taken.includes(result.toLowerCase()); i++)
-      result = name + ' (' + i + ')';
-    return result;
-  }
   if (active?.custom)
     return (
       <Custom
@@ -122,35 +95,15 @@ export default function Ledgers() {
           className="primary"
           onClick={() => {
             create(!creating);
-            choose(undefined);
+            reject(false);
             fail(false);
           }}
         >
           {t(creating ? 'Cancel' : 'New ledger')}
         </button>
       </div>
-      <p>{t('Open a ledger or start a new one from a template.')}</p>
-      {creating && !type && (
-        <div>
-          {proposed.map(([title, kinds]) => (
-            <div key={title}>
-              <h2>{t(title)}</h2>
-              <div className="ledger-list">
-                {kinds.map(([kind, summary]) => (
-                  <button key={kind} onClick={() => choose(kind)}>
-                    <b>{t(kind)}</b>
-                    <small>{t(summary)}</small>
-                  </button>
-                ))}
-              </div>
-            </div>
-          ))}
-          <button onClick={() => choose('Custom')}>
-            {t('Start with a blank ledger')}
-          </button>
-        </div>
-      )}
-      {creating && type && (
+      <p>{t('Choose a ledger or create one with your own fields.')}</p>
+      {creating && (
         <form
           className="ledger-create"
           onSubmit={async (e) => {
@@ -171,11 +124,15 @@ export default function Ledgers() {
                 return;
               }
               const ledger =
-                isTemplate(type) && type !== 'Custom'
+                type in summaries
                   ? await createLedger({
                       name,
-                      template: type,
-                      book: {revision: 1, entries: [], ...preset(type, t)},
+                      template: type as Template,
+                      book: {
+                        revision: 1,
+                        entries: [],
+                        ...preset(type as Template, t),
+                      },
                     })
                   : await addLedger(
                       name,
@@ -186,7 +143,6 @@ export default function Ledgers() {
               set(await listLedgers());
               open(ledger);
               create(false);
-              choose(undefined);
             } catch {
               fail(true);
             } finally {
@@ -194,39 +150,34 @@ export default function Ledgers() {
             }
           }}
         >
-          <button
-            type="button"
-            onClick={() => {
-              choose(undefined);
-              fail(false);
-            }}
-          >
-            ← {t('Proposed templates')}
-          </button>
-          <h2>{t(type === 'Custom' ? 'Blank ledger' : type)}</h2>
-          {isTemplate(type) && type !== 'Custom' && (
-            <>
-              <div>
-                <small>{t('Ledger fields')}</small>
-                <div>{layouts[type].map(([x]) => t(x)).join(' · ')}</div>
-              </div>
-              {!!templates[type].length && (
-                <div>
-                  <small>{t('Workflow')}</small>
-                  <div>{templates[type].map((x) => t(x)).join(' → ')}</div>
-                </div>
-              )}
-            </>
-          )}
           <label>
             {t('Ledger name')}
             <input
               name="name"
               required
               maxLength={70}
-              defaultValue={type === 'Custom' ? '' : freeName(type)}
               placeholder={t('Example: Friends')}
             />
+          </label>
+          <label>
+            {t('Ledger type')}
+            <select value={type} onChange={(e) => choose(e.target.value)}>
+              <optgroup label={t('Proposed templates')}>
+                {Object.keys(summaries).map((x) => (
+                  <option key={x} value={x}>
+                    {t(x)}
+                  </option>
+                ))}
+              </optgroup>
+              <optgroup label={t('Google Sheets and signed records')}>
+                {['Inventory tracker', 'Currency', 'Other loans'].map((x) => (
+                  <option key={x} value={x}>
+                    {t(x)}
+                  </option>
+                ))}
+              </optgroup>
+              <option value="Custom">{t('Blank ledger')}</option>
+            </select>
           </label>
           {type === 'Currency' && (
             <label>
@@ -238,15 +189,19 @@ export default function Ledgers() {
               </select>
             </label>
           )}
+          {!!templates[type as Template]?.length && (
+            <b>{templates[type as Template].map((x) => t(x)).join(' → ')}</b>
+          )}
           <small>
+            {summaries[type] && t(summaries[type]) + ' '}
             {t(
               type === 'Custom'
                 ? 'Define your own fields and steps. Saved in this browser only.'
-                : isTemplate(type)
+                : type in summaries
                   ? 'Ready to use. You can change fields and steps later. Saved in this browser only.'
-                  : type === 'Inventory tracker'
-                    ? 'Track tagged items, photos and returns. Switching inventories ends your Google session.'
-                    : 'Request and confirm with a friend using signed files. Each person keeps a local copy.',
+                : type === 'Inventory tracker'
+                  ? 'Track tagged items, photos and returns. Switching inventories ends your Google session.'
+                  : 'Request and confirm with a friend using signed files. Each person keeps a local copy.',
             )}
           </small>
           <button className="primary" disabled={busy}>
@@ -254,12 +209,35 @@ export default function Ledgers() {
           </button>
         </form>
       )}
+      {creating && (
+        <details className="ledger-extra">
+          <summary>{t('Restore a ledger backup')}</summary>
+          <label className="field-box">
+            {t('Backup file')}
+            <input
+              type="file"
+              accept=".json,application/json"
+              disabled={busy}
+              onChange={(e) => void restore(e.currentTarget)}
+            />
+            <small>
+              {t('Adds a separate ledger. Existing ledgers stay unchanged.')}
+            </small>
+          </label>
+          {invalid && (
+            <p role="alert">
+              {t(
+                'Could not restore. Choose a full ledger backup and check browser storage. Inventory and counter backups open from their own screens.',
+              )}
+            </p>
+          )}
+        </details>
+      )}
       {failed && (
         <p role="alert">
           {t('Choose a unique name and allow browser storage.')}
         </p>
       )}
-      {creating && <h2>{t('My ledgers')}</h2>}
       <div className="ledger-list">
         {items.map((x) => (
           <button
@@ -289,25 +267,6 @@ export default function Ledgers() {
           </button>
         ))}
       </div>
-      <label className="field-box">
-        {t('Restore a ledger backup')}
-        <input
-          type="file"
-          accept=".json,application/json"
-          disabled={busy}
-          onChange={(e) => void restore(e.currentTarget)}
-        />
-        <small>
-          {t('Adds a separate ledger. Existing ledgers stay unchanged.')}
-        </small>
-      </label>
-      {invalid && (
-        <p role="alert">
-          {t(
-            'Could not restore. Choose a full ledger backup and check browser storage. Inventory and counter backups open from their own screens.',
-          )}
-        </p>
-      )}
       <small>
         {t(
           'Received a loan file? Open or create a ledger of the same type and currency, then choose Open record.',

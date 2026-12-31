@@ -4,7 +4,7 @@ import {useLocale} from '../locale';
 import {TableExport} from '../TableExport';
 import {keepStorage} from '../persist';
 import type {Ledger} from './ledger';
-import {bookKey, exportLedger} from './backup';
+import {bookKey} from './backup';
 import Manage from './Manage';
 
 import {
@@ -427,17 +427,7 @@ export default function Custom({
               >
                 {t('Edit fields')}
               </button>
-              <button
-                onClick={() => exportLedger(ledger, book)}
-              >
-                {t('Download full backup')}
-              </button>
             </div>
-            <small>
-              {t(
-                'A full backup keeps fields, steps, history and photos in readable form. Store it privately. Restore it from the ledger list.',
-              )}
-            </small>
             {!!book.entries.length && (
               <>
                 <History book={book} />

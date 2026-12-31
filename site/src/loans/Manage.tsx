@@ -52,8 +52,20 @@ export default function Manage({
     }
   }
   return (
-    <details>
-      <summary>{t('Rename or delete ledger')}</summary>
+    <details className="ledger-extra">
+      <summary>{t('Backup, rename or delete')}</summary>
+      {!!book.fields.length && (
+        <div className="field-box">
+          <button onClick={() => exportLedger(ledger, book)}>
+            {t('Download full backup')}
+          </button>
+          <small>
+            {t(
+              'A full backup keeps fields, steps, history and photos in readable form. Store it privately. Restore it under New ledger.',
+            )}
+          </small>
+        </div>
+      )}
       <form
         onSubmit={(e) =>
           submit(

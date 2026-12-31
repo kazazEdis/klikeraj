@@ -76,9 +76,6 @@
   text-align: left;
   overflow-wrap: anywhere;
 }
-.ledger-list button {
-  justify-content: start;
-}
 .ledger-list button:hover {
   border-color: var(--ink);
 }
@@ -108,4 +105,7 @@
 .loans label input,
 .loans label select {
   margin-top: 5px;
+}
+.loans details.ledger-extra {
+  margin-top: 16px;
 }
