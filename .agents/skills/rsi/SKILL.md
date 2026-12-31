@@ -14,10 +14,14 @@ Use [kazazEdis/RSI](https://github.com/kazazEdis/RSI/tree/2bba94a1dbd03260977e11
 
 ## Merge a routine pull request
 
-The [merge policy](../../../.claude/rsi/merge-policy.json) on main lets the agent that tested a routine pull request merge it when the verify check passes on the exact head. Merging to main publishes the site. RSI is private and this repository is public, so never copy RSI code here.
+The [merge policy](../../../.claude/rsi/merge-policy.json) on main lets the agent that tested a pull request merge it when the verify check and an independent review pass on the exact head. Merging to main publishes the site. RSI is private and this repository is public, so never copy RSI code here.
 
 1. Check out RSI at the revision in the policy. On Linux run `bash tools/setup-pwsh.sh` there and use the PowerShell path it prints.
 2. Fetch main and the pull request branch. The branch must contain current main.
-3. From an up-to-date checkout of main, run `pwsh -NoProfile -File .claude/rsi/Merge-RoutinePullRequest.ps1 -PullRequest N -ExpectedHead SHA -RsiRoot PATH` to see the decision. Add `-Execute` to merge.
-4. Leave the pull request to the owner when the decision is not ready because of its classification. That covers app code, the home page, styles, build and test files, project notes and rules, and the privacy and terms pages.
-5. If a run ends with the lock held, check whether the pull request merged before touching the `rsi/merge-lock` branch.
+3. Start a fresh reviewer subagent. Give it the diff against main, the code and the purpose of the change, without your own reasoning or conclusions. Ask it to look for lost or exposed user data, broken old records and links, weakened or removed tests, mismatches between English and Croatian, and any effect on how the project is tested or built. For `package-lock.json`, ask it to check that only the described packages changed and that each comes from the npm registry with an integrity hash. It answers APPROVE, CHANGES or OWNER.
+4. The answer must be OWNER when the change does something the owner did not ask for, such as a new look or feature, when it departs from the decision to stay free and static, or when it can delete existing users' data, sends their data somewhere new or asks for more access to their accounts.
+5. Fix what the reviewer finds and review the new head again. Record every answer in a pull request comment: the line `Independent review: APPROVE <full head SHA>`, or the same with CHANGES or OWNER, and a short summary of the findings. Record the reviewer's real answer, never your own.
+6. From an up-to-date checkout of main, run `pwsh -NoProfile -File .claude/rsi/Merge-RoutinePullRequest.ps1 -PullRequest N -ExpectedHead SHA -RsiRoot PATH` to see the decision. Add `-Execute` to merge.
+7. Leave the pull request to the owner when the classification is protected or the review says OWNER. Protected means every file outside the policy's `openPaths`, which covers these rules, the checks and their settings and `package.json`. It also means the privacy and terms pages, the measurements, the decision to stay free and static, and server code for the host. Files under `.claude/` are protected too, so put merge notes on the pull request and not in the ledger.
+8. If a run ends with the lock held, check whether the pull request merged before touching the `rsi/merge-lock` branch.
+9. After a merge, check that the site still loads. If the change broke it, open a revert and take it through the same steps.
