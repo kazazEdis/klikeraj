@@ -1,6 +1,7 @@
 import {act, renderHook} from '@testing-library/react';
 import {afterEach, expect, it, vi} from 'vitest';
 import {useNavigation} from './navigation';
+import {useUnsaved} from './unsaved';
 import {useOwnerSession} from './equipment/useOwnerSession';
 
 afterEach(() => {
@@ -57,3 +58,39 @@ it.each(['/ledgers/', '/hr/ledgers/'])(
     expect(location.search).toBe('');
   },
 );
+
+it('restores the open ledger from history without exposing its ID', () => {
+  vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
+  history.replaceState(null, '', '/ledgers/');
+  const first = renderHook(useNavigation);
+  act(() => first.result.current.openLedger('abc'));
+  expect(first.result.current.ledger).toBe('abc');
+  expect(location.href).not.toContain('abc');
+  first.unmount();
+  const {result} = renderHook(useNavigation);
+  expect(result.current.ledger).toBe('abc');
+  history.replaceState(null, '', '/ledgers/');
+  act(() => void window.dispatchEvent(new PopStateEvent('popstate')));
+  expect(result.current).toMatchObject({ledger: '', loans: true});
+});
+
+it('keeps a form with typed values open unless leaving is confirmed', () => {
+  vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
+  const ask = vi.spyOn(window, 'confirm').mockReturnValue(false);
+  history.replaceState({ledger: 'abc'}, '', '/ledgers/');
+  const {result} = renderHook(() => ({
+    ...useNavigation(),
+    ...useUnsaved(true, 'Discard?'),
+  }));
+  act(() => result.current.mark());
+  history.replaceState(null, '', '/ledgers/');
+  act(() => void window.dispatchEvent(new PopStateEvent('popstate')));
+  expect(result.current.ledger).toBe('abc');
+  expect(history.state).toEqual({ledger: 'abc'});
+  act(() => result.current.navigate('/'));
+  expect(location.pathname).toBe('/ledgers/');
+  ask.mockReturnValue(true);
+  act(() => result.current.navigate('/'));
+  expect(result.current).toMatchObject({ledger: '', loans: false});
+  expect(ask).toHaveBeenCalledTimes(3);
+});

@@ -1,8 +1,13 @@
 import {useEffect, useState} from 'react';
 import {get, update} from 'idb-keyval';
 import {useLocale} from '../locale';
+import Icon from '../Icon';
 import {TableExport} from '../TableExport';
+import {localDay} from '../model';
 import {keepStorage} from '../persist';
+import {Handle, reorder} from '../Sortable';
+import {useUnsaved} from '../unsaved';
+import {chronological, formatAmount, suggestions, summarize} from './entries';
 import type {Ledger} from './ledger';
 import {bookKey} from './backup';
 import Manage from './Manage';
@@ -43,7 +48,7 @@ export default function Custom({
   reserved: string[];
   renamed: (name: string) => void;
 }) {
-  const {t} = useLocale();
+  const {t, lang} = useLocale();
   const key = bookKey(ledger.id);
   const [book, set] = useState<Book>();
   const [fields, design] = useState<Field[]>();
@@ -54,6 +59,10 @@ export default function Custom({
   const [target, select] = useState('');
   const [filter, filterBy] = useState('');
   const [measure, sumBy] = useState('');
+  const [steps, showSteps] = useState(false);
+  // The book before the last one-tap step, for undo.
+  const [previous, keep] = useState<{book: Book; label: string}>();
+  const unsaved = useUnsaved(!!entry || !!fields, t('Discard what you typed?'));
   const salt = book?.salt ?? key;
   const stages = book?.stages ?? [];
   const selected = stages.find((x) => x.id === target);
@@ -73,8 +82,9 @@ export default function Custom({
       })
       .catch(() => fail(storageError));
   }, [key]);
-  async function save(next: Book) {
+  async function save(next: Book, stay = false) {
     wait(true);
+    keep(undefined);
     const saved = {...next, revision: next.revision + 1};
     try {
       await update<Book>(key, (prev) => {
@@ -87,27 +97,60 @@ export default function Custom({
       edit(undefined);
       design(undefined);
       fail('');
-      search('');
-      filterBy('');
-      sumBy('');
+      if (!stay) {
+        search('');
+        filterBy('');
+      }
+      return true;
     } catch {
       fail(storageError);
+      return false;
     } finally {
       wait(false);
     }
   }
+  function change(row: Entry, step?: Stage) {
+    select(step?.id ?? row.stage ?? stages[0]?.id ?? '');
+    edit(row);
+  }
+  async function advance(row: Entry, step: Stage) {
+    if (!book) return;
+    // Steps that need evidence or approval still go through the form.
+    if (step.note || step.photo || step.confirm || step.restricted) {
+      change(row, step);
+      window.scrollTo(0, 0);
+      return;
+    }
+    const {id, values} = row;
+    if (await save(revise(book, {id, values, stage: step.id}), true))
+      keep({book, label: step.name});
+  }
   const used = (f: Field) =>
     book &&
     [...book.entries, ...(book.history ?? [])].some((row) => row.values[f.id]);
-  const visible =
-    book?.entries.filter(
-      (row) =>
-        !row.archived &&
-        (!filter || filter === row.stage) &&
-        cells(book, row).some((x) =>
-          x.toLowerCase().includes(query.trim().toLowerCase()),
-        ),
-    ) ?? [];
+  const total = book?.entries.filter((x) => !x.archived).length ?? 0;
+  const visible = book
+    ? chronological(book).filter(
+        (row) =>
+          !row.archived &&
+          (!filter || filter === row.stage) &&
+          cells(book, row).some((x) =>
+            x.toLowerCase().includes(query.trim().toLowerCase()),
+          ),
+      )
+    : [];
+  const numeric =
+    book?.fields.filter((f) => ['Currency', 'Number'].includes(f.kind)) ?? [];
+  const summed =
+    numeric.find((f) => f.id === measure) ??
+    numeric.find((f) => f.kind === 'Currency');
+  const sum = summed
+    ? visible.reduce(
+        (a, x) => a + Math.round(Number(x.values[summed.id] || 0) * 100),
+        0,
+      ) / 100
+    : 0;
+  const firstDate = book?.fields.find((f) => f.kind === 'Date')?.id;
   return (
     <div className="loans">
       <button onClick={back}>← {t('Ledgers')}</button>
@@ -120,12 +163,15 @@ export default function Custom({
       {error && <p role="alert">{t(error)}</p>}
       {book && fields && (
         <form
+          onChange={unsaved.mark}
           onSubmit={async (e) => {
             e.preventDefault();
             if (!validStages(draft, book.entries)) {
+              showSteps(true);
               fail(
                 'Use unique status names and connect every step to the first status.',
               );
+              window.scrollTo(0, 0);
               return;
             }
             const data = new FormData(e.currentTarget);
@@ -154,6 +200,7 @@ export default function Custom({
               fail(
                 'Use unique field names and keep all choices already in use.',
               );
+              window.scrollTo(0, 0);
               return;
             }
             save({
@@ -166,91 +213,121 @@ export default function Custom({
         >
           <fieldset disabled={busy}>
             <legend>{t('Ledger fields')}</legend>
-            {!book.fields.length && draft.length > 0 && (
-              <button className="primary">{t('Save fields')}</button>
-            )}
-            <Designer stages={draft} set={configure} book={book} />
-            <h2>{t('Ledger fields')}</h2>
-            {fields.map((f, i) => {
-              const change = (patch: Partial<Field>) =>
-                design(fields.map((x) => (x === f ? {...f, ...patch} : x)));
-              return (
-                <div className="field-box" key={f.id}>
-                  <label>
-                    {t('Field name')} {i + 1}
-                    <input
-                      required
-                      maxLength={70}
-                      value={f.name}
-                      onChange={(e) => change({name: e.target.value})}
-                    />
-                  </label>
-                  <label>
-                    {t('Type')}
-                    <select
-                      disabled={used(f)}
-                      value={f.kind}
-                      onChange={(e) => change({kind: e.target.value as Kind})}
-                    >
-                      {types.map((x) => (
-                        <option key={x} value={x}>
-                          {t(x)}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                  {f.kind === 'Choice' && (
-                    <label>
-                      {t('Choices separated by commas')}
-                      <input
-                        required
-                        value={f.options}
-                        onChange={(e) => change({options: e.target.value})}
-                      />
-                    </label>
-                  )}
-                  <div className="loan-actions">
-                    <label>
-                      <input
-                        type="checkbox"
-                        checked={f.required}
-                        onChange={(e) => change({required: e.target.checked})}
-                      />{' '}
-                      {t('Required')}
-                    </label>
-                    {i > 0 && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          const next = [...fields];
-                          next.splice(i, 1);
-                          next.splice(i - 1, 0, f);
-                          design(next);
-                        }}
-                      >
-                        ↑ {t('Move up')}
-                      </button>
+            <div className="sort-list">
+              {fields.map((f, i) => {
+                const change = (patch: Partial<Field>) =>
+                  design(fields.map((x) => (x === f ? {...f, ...patch} : x)));
+                return (
+                  <div className="field-box" key={f.id} data-sort={f.id}>
+                    <div className="field-row">
+                      {fields.length > 1 && (
+                        <Handle
+                          name={f.name || t('Field name') + ' ' + (i + 1)}
+                          move={(from, to) => {
+                            unsaved.mark();
+                            design(
+                              reorder(
+                                fields,
+                                fields.findIndex((x) => x.id === from),
+                                fields.findIndex((x) => x.id === to),
+                              ),
+                            );
+                          }}
+                        />
+                      )}
+                      <label>
+                        {t('Field name')} {i + 1}
+                        <input
+                          required
+                          maxLength={70}
+                          value={f.name}
+                          onChange={(e) => change({name: e.target.value})}
+                        />
+                      </label>
+                      <label>
+                        {t('Type')}
+                        <select
+                          disabled={used(f)}
+                          value={f.kind}
+                          onChange={(e) =>
+                            change({kind: e.target.value as Kind})
+                          }
+                        >
+                          {types.map((x) => (
+                            <option key={x} value={x}>
+                              {t(x)}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                    </div>
+                    {f.kind === 'Choice' && (
+                      <label>
+                        {t('Choices separated by commas')}
+                        <input
+                          required
+                          value={f.options}
+                          onChange={(e) => change({options: e.target.value})}
+                        />
+                      </label>
                     )}
-                    {!used(f) && fields.length > 1 && (
-                      <button
-                        type="button"
-                        onClick={() => design(fields.filter((x) => x !== f))}
-                      >
-                        {t('Remove')}
-                      </button>
-                    )}
+                    <div className="field-tools">
+                      <label>
+                        <input
+                          type="checkbox"
+                          checked={f.required}
+                          onChange={(e) => change({required: e.target.checked})}
+                        />{' '}
+                        {t('Required')}
+                      </label>
+                      {!used(f) && fields.length > 1 && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            unsaved.mark();
+                            design(fields.filter((x) => x !== f));
+                          }}
+                        >
+                          {t('Remove')}
+                        </button>
+                      )}
+                    </div>
                   </div>
-                </div>
-              );
-            })}
+                );
+              })}
+            </div>
             <button type="button" onClick={() => design([...fields, field()])}>
               + {t('Add field')}
             </button>
+            <details
+              open={steps}
+              onToggle={(e) => {
+                if (e.target === e.currentTarget)
+                  showSteps(e.currentTarget.open);
+              }}
+              // A browser cannot point at an invalid field in a closed section.
+              onInvalidCapture={() => showSteps(true)}
+            >
+              <summary>
+                {t('Steps and rules')}
+                {!!draft.length && ' · ' + draft.map((s) => s.name).join(' → ')}
+              </summary>
+              <Designer
+                stages={draft}
+                set={(next) => {
+                  unsaved.mark();
+                  configure(next);
+                }}
+                book={book}
+              />
+            </details>
+            {book.guard && <Password />}
             <button className="primary">{t('Save fields')}</button>
             {!!book.fields.length && (
               <button
                 type="button"
                 onClick={() => {
+                  if (!unsaved.confirmLeave()) return;
                   design(undefined);
                   fail('');
                 }}
@@ -265,6 +342,7 @@ export default function Custom({
         !fields &&
         (entry ? (
           <form
+            onChange={unsaved.mark}
             onSubmit={async (e) => {
               e.preventDefault();
               const data = new FormData(e.currentTarget);
@@ -328,6 +406,7 @@ export default function Custom({
                 </label>
               )}
               {book.fields.map((f) => {
+                const known = suggestions(book, f);
                 const props = {
                   name: f.id,
                   defaultValue: entry.values[f.id] ?? '',
@@ -353,23 +432,34 @@ export default function Custom({
                     ) : f.kind === 'Notes' ? (
                       <textarea {...props} />
                     ) : (
-                      <input
-                        type={
-                          f.kind === 'Currency'
-                            ? 'number'
-                            : ['Person', 'Location'].includes(f.kind)
-                              ? 'text'
-                              : f.kind.toLowerCase()
-                        }
-                        step={
-                          f.kind === 'Number'
-                            ? 'any'
-                            : f.kind === 'Currency'
-                              ? '0.01'
-                              : undefined
-                        }
-                        {...props}
-                      />
+                      <>
+                        <input
+                          list={known.length ? 'known-' + f.id : undefined}
+                          autoComplete={known.length ? 'off' : undefined}
+                          type={
+                            f.kind === 'Currency'
+                              ? 'number'
+                              : ['Person', 'Location'].includes(f.kind)
+                                ? 'text'
+                                : f.kind.toLowerCase()
+                          }
+                          step={
+                            f.kind === 'Number'
+                              ? 'any'
+                              : f.kind === 'Currency'
+                                ? '0.01'
+                                : undefined
+                          }
+                          {...props}
+                        />
+                        {!!known.length && (
+                          <datalist id={'known-' + f.id}>
+                            {known.map((x) => (
+                              <option key={x} value={x} />
+                            ))}
+                          </datalist>
+                        )}
+                      </>
                     )}
                   </label>
                 );
@@ -399,6 +489,7 @@ export default function Custom({
               <button
                 type="button"
                 onClick={() => {
+                  if (!unsaved.confirmLeave()) return;
                   edit(undefined);
                   fail('');
                 }}
@@ -414,7 +505,10 @@ export default function Custom({
                 className="primary"
                 onClick={() => {
                   select(stages[0]?.id ?? '');
-                  edit({id: crypto.randomUUID(), values: {}});
+                  edit({
+                    id: crypto.randomUUID(),
+                    values: firstDate ? {[firstDate]: localDay()} : {},
+                  });
                 }}
               >
                 + {t('New entry')}
@@ -428,182 +522,225 @@ export default function Custom({
                 {t('Edit fields')}
               </button>
             </div>
+            {previous && (
+              <p role="status" className="row step-done">
+                {t('Moved to')} {previous.label}
+                <button
+                  disabled={busy}
+                  onClick={() =>
+                    void save({...previous.book, revision: book.revision}, true)
+                  }
+                >
+                  <Icon name="undo" size={17} /> {t('Undo')}
+                </button>
+              </p>
+            )}
+            {!book.entries.length && (
+              <p className="ledger-hint">
+                {t(
+                  'No entries yet. Choose New entry to add the first one. Edit fields changes what each entry records.',
+                )}
+              </p>
+            )}
             {!!book.entries.length && (
               <>
-                <History book={book} />
-                {!!stages.length && (
+                <div className="row ledger-total">
+                  <span>
+                    {t('Entries')} ·{' '}
+                    {visible.length === total
+                      ? total
+                      : visible.length + ' / ' + total}
+                  </span>
+                  {summed && (
+                    <span>
+                      {t('Total')}{' '}
+                      <strong>
+                        {summed.kind === 'Currency'
+                          ? formatAmount(summed, sum, lang)
+                          : sum.toLocaleString(lang)}
+                      </strong>
+                    </span>
+                  )}
+                </div>
+                <details className="ledger-tools">
+                  <summary>{t('Filter and export')}</summary>
                   <label>
-                    {t('Status')}
-                    <select
-                      value={filter}
-                      onChange={(e) => filterBy(e.target.value)}
-                    >
-                      <option value="">{t('All')}</option>
-                      {stages.map((s) => (
-                        <option key={s.id} value={s.id}>
-                          {s.name} (
-                          {
-                            book.entries.filter(
-                              (x) => !x.archived && x.stage === s.id,
-                            ).length
-                          }
-                          )
-                        </option>
-                      ))}
-                    </select>
+                    {t('Search')}
+                    <input
+                      type="search"
+                      value={query}
+                      onChange={(e) => search(e.target.value)}
+                    />
                   </label>
-                )}
-                {book.fields.some((f) =>
-                  ['Currency', 'Number'].includes(f.kind),
-                ) && (
-                  <label>
-                    {t('Total')}
-                    <select
-                      value={measure}
-                      onChange={(e) => sumBy(e.target.value)}
-                    >
-                      <option value="">—</option>
-                      {book.fields
-                        .filter((f) => ['Currency', 'Number'].includes(f.kind))
-                        .map((f) => (
+                  {!!stages.length && (
+                    <label>
+                      {t('Status')}
+                      <select
+                        value={filter}
+                        onChange={(e) => filterBy(e.target.value)}
+                      >
+                        <option value="">{t('All')}</option>
+                        {stages.map((s) => (
+                          <option key={s.id} value={s.id}>
+                            {s.name} (
+                            {
+                              book.entries.filter(
+                                (x) => !x.archived && x.stage === s.id,
+                              ).length
+                            }
+                            )
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  )}
+                  {numeric.length > (summed ? 1 : 0) && (
+                    <label>
+                      {t('Total')}
+                      <select
+                        value={summed?.id ?? ''}
+                        onChange={(e) => sumBy(e.target.value)}
+                      >
+                        {!summed && <option value="">—</option>}
+                        {numeric.map((f) => (
                           <option key={f.id} value={f.id}>
                             {f.name}
                           </option>
                         ))}
-                    </select>
-                    {measure && (
-                      <strong>
-                        {book.fields.find((f) => f.id === measure)?.kind ===
-                        'Currency'
-                          ? (
-                              visible.reduce(
-                                (a, x) =>
-                                  a +
-                                  Math.round(
-                                    Number(x.values[measure] || 0) * 100,
-                                  ),
-                                0,
-                              ) / 100
-                            ).toFixed(2)
-                          : visible.reduce(
-                              (a, x) => a + Number(x.values[measure] || 0),
-                              0,
-                            )}
-                      </strong>
-                    )}
-                  </label>
+                      </select>
+                    </label>
+                  )}
+                  {!!visible.length && (
+                    <TableExport
+                      file="ledger.csv"
+                      rows={[
+                        [
+                          'ID',
+                          'Status',
+                          'From UTC',
+                          ...book.fields.map((f) => f.name),
+                        ],
+                        ...visible.map((row) => [
+                          row.id,
+                          row.label ?? '',
+                          row.from ?? '',
+                          ...cells(book, row),
+                        ]),
+                      ]}
+                    />
+                  )}
+                  <History book={book} />
+                </details>
+                {!visible.length && total > 0 && (
+                  <p>{t('No matching entries.')}</p>
                 )}
-                <label>
-                  {t('Search')}
-                  <input
-                    type="search"
-                    value={query}
-                    onChange={(e) => search(e.target.value)}
-                  />
-                </label>
-                <p>
-                  {visible.length} / {book.entries.length}
-                </p>
-                {!!visible.length && (
-                  <TableExport
-                    file="ledger.csv"
-                    rows={[
-                      [
-                        'ID',
-                        'Status',
-                        'From UTC',
-                        ...book.fields.map((f) => f.name),
-                      ],
-                      ...visible.map((row) => [
-                        row.id,
-                        row.label ?? '',
-                        row.from ?? '',
-                        ...cells(book, row),
-                      ]),
-                    ]}
-                  />
-                )}
-                {visible.map((row) => (
-                  <article key={row.id}>
-                    <b>{stages.find((s) => s.id === row.stage)?.name}</b>
-                    {row.note}
-                    {row.photo && (
-                      <img src={row.photo} width="160" alt={t('Photo')} />
-                    )}
-                    {book.fields.map(
-                      (f) =>
-                        row.values[f.id] && (
-                          <div key={f.id}>
-                            <small>{f.name}</small>
-                            <div style={{whiteSpace: 'pre-wrap'}}>
-                              {f.kind === 'Photo' ? (
-                                <img
-                                  width="160"
-                                  src={row.values[f.id]}
-                                  alt={f.name}
-                                />
-                              ) : (
-                                row.values[f.id]
-                              )}
-                            </div>
-                          </div>
-                        ),
-                    )}
-                    <div className="loan-actions">
-                      <button
-                        disabled={busy}
-                        onClick={() => {
-                          select(row.stage ?? stages[0]?.id ?? '');
-                          edit(row);
-                        }}
-                      >
-                        {t('Edit')}
-                      </button>
-                      <button disabled={busy} onClick={() => archive(row.id)}>
-                        {t('Archive')}
-                      </button>
-                    </div>
-                    {archiving === row.id && (
-                      <form
-                        onSubmit={async (e) => {
-                          e.preventDefault();
-                          const data = new FormData(e.currentTarget);
-                          const authorized =
-                            !!book.guard &&
-                            (await passcode(
-                              String(data.get('password')),
-                              salt,
-                            )) === book.guard;
-                          if (book.guard && !authorized) {
-                            fail('Incorrect manager password.');
-                            window.scrollTo(0, 0);
-                            return;
-                          }
-                          save(
-                            revise(book, {...row, archived: true}, authorized),
-                          );
-                        }}
-                      >
-                        <p>{t('Archive this entry? History will be kept.')}</p>
-                        {book.guard && <Password />}
+                {visible.map((row) => {
+                  const {title, amount, meta} = summarize(book, row, lang);
+                  const step = stages.length
+                    ? destinations(stages, row).find((s) => s.id !== row.stage)
+                    : undefined;
+                  return (
+                    <article key={row.id} className="entry">
+                      <details>
+                        <summary>
+                          <span className="entry-title">
+                            <b>{title}</b>
+                            {amount && <b>{amount}</b>}
+                          </span>
+                          <small>{meta}</small>
+                        </summary>
+                        {row.note}
+                        {row.photo && (
+                          <img src={row.photo} width="160" alt={t('Photo')} />
+                        )}
+                        {book.fields.map(
+                          (f) =>
+                            row.values[f.id] && (
+                              <div key={f.id}>
+                                <small>{f.name}</small>
+                                <div style={{whiteSpace: 'pre-wrap'}}>
+                                  {f.kind === 'Photo' ? (
+                                    <img
+                                      width="160"
+                                      src={row.values[f.id]}
+                                      alt={f.name}
+                                    />
+                                  ) : (
+                                    row.values[f.id]
+                                  )}
+                                </div>
+                              </div>
+                            ),
+                        )}
                         <div className="loan-actions">
-                          <button disabled={busy} className="primary">
+                          <button disabled={busy} onClick={() => change(row)}>
+                            {t('Edit')}
+                          </button>
+                          <button
+                            disabled={busy}
+                            onClick={() => archive(row.id)}
+                          >
                             {t('Archive')}
                           </button>
-                          <button type="button" onClick={() => archive('')}>
-                            {t('Cancel')}
-                          </button>
                         </div>
-                      </form>
-                    )}
-                  </article>
-                ))}
+                        {archiving === row.id && (
+                          <form
+                            onSubmit={async (e) => {
+                              e.preventDefault();
+                              const data = new FormData(e.currentTarget);
+                              const authorized =
+                                !!book.guard &&
+                                (await passcode(
+                                  String(data.get('password')),
+                                  salt,
+                                )) === book.guard;
+                              if (book.guard && !authorized) {
+                                fail('Incorrect manager password.');
+                                window.scrollTo(0, 0);
+                                return;
+                              }
+                              save(
+                                revise(
+                                  book,
+                                  {...row, archived: true},
+                                  authorized,
+                                ),
+                              );
+                            }}
+                          >
+                            <p>
+                              {t('Archive this entry? History will be kept.')}
+                            </p>
+                            {book.guard && <Password />}
+                            <div className="loan-actions">
+                              <button disabled={busy} className="primary">
+                                {t('Archive')}
+                              </button>
+                              <button type="button" onClick={() => archive('')}>
+                                {t('Cancel')}
+                              </button>
+                            </div>
+                          </form>
+                        )}
+                      </details>
+                      {step && (
+                        <button
+                          className="entry-step"
+                          disabled={busy}
+                          aria-label={
+                            title + ': ' + t('move to') + ' ' + step.name
+                          }
+                          onClick={() => void advance(row, step)}
+                        >
+                          → {step.name}
+                        </button>
+                      )}
+                    </article>
+                  );
+                })}
               </>
             )}
-            <Manage
-              {...{ledger, book, reserved, renamed}}
-              removed={back}
-            />
+            <Manage {...{ledger, book, reserved, renamed}} removed={back} />
           </>
         ))}
     </div>

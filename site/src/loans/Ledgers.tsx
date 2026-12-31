@@ -2,6 +2,8 @@ import {preset, templates, type Template} from './workflow';
 import Custom from './Custom';
 import {useEffect, useState} from 'react';
 import {useLocale} from '../locale';
+import {Handle, reorder} from '../Sortable';
+import {remember, sorted} from './order';
 import {
   addLedger,
   createLedger,
@@ -31,9 +33,9 @@ const summaries: Partial<Record<string, string>> = {
   'Inventory & logistics': 'Goods received, stored, issued and returned.',
 };
 export default function Ledgers() {
-  const {t, lang, navigate} = useLocale();
-  const [ledgers, set] = useState<Ledger[]>([]);
-  const [active, open] = useState<Ledger>();
+  const {t, lang, navigate, ledger: id, openLedger} = useLocale();
+  const [ledgers, set] = useState<Ledger[]>();
+  const active = ledgers?.find((x) => x.id === id);
   const [type, choose] = useState('Lending & borrowing');
   const [creating, create] = useState(false);
   const [failed, fail] = useState(false);
@@ -44,8 +46,12 @@ export default function Ledgers() {
   useEffect(() => {
     listLedgers()
       .then(set)
-      .catch(() => fail(true));
-  }, []);
+      .catch(() => {
+        set([]);
+        fail(true);
+      });
+    // Read again on return, because the open ledger may be renamed or deleted.
+  }, [id]);
   async function restore(input: HTMLInputElement) {
     const file = input.files?.[0];
     if (!file) return;
@@ -58,7 +64,7 @@ export default function Ledgers() {
         items.map((x) => x.name),
       );
       set(await listLedgers());
-      open(ledger);
+      openLedger(ledger.id);
     } catch {
       reject(true);
     } finally {
@@ -66,13 +72,9 @@ export default function Ledgers() {
       wait(false);
     }
   }
-  // Reload the list, because the open ledger may be renamed or deleted.
-  function leave() {
-    open(undefined);
-    listLedgers()
-      .then(set)
-      .catch(() => fail(true));
-  }
+  // Same as the browser's Back button, which also checks for unsaved typing.
+  const leave = () => history.back();
+  if (!ledgers) return <p role="status">{t('Loading…')}</p>;
   if (active?.custom)
     return (
       <Custom
@@ -80,13 +82,40 @@ export default function Ledgers() {
         ledger={active}
         back={leave}
         reserved={items.map((x) => x.name)}
-        renamed={(name) => open({...active, name})}
+        renamed={(name) =>
+          set(ledgers.map((x) => (x === active ? {...x, name} : x)))
+        }
       />
     );
-  if (active)
-    return (
-      <Loans key={active.id} ledger={active} back={() => open(undefined)} />
-    );
+  if (active) return <Loans key={active.id} ledger={active} back={leave} />;
+  const rows = sorted([
+    ...items.map((x) => ({
+      key: 'inventory:' + x.id,
+      name: x.name,
+      type: t('Inventory tracker'),
+      open() {
+        if (x.id === inventoryId) navigate(tracker);
+        else switchInventory(x.id, tracker);
+      },
+    })),
+    ...ledgers.map((x) => ({
+      key: x.id,
+      name: x.name,
+      type: x.custom
+        ? t(x.template ?? 'Custom')
+        : x.currency || t('Other loans'),
+      open: () => openLedger(x.id),
+    })),
+  ]);
+  function move(from: string, to: string) {
+    const keys = rows.map((x) => x.key);
+    try {
+      remember(reorder(keys, keys.indexOf(from), keys.indexOf(to)));
+      set([...(ledgers ?? [])]);
+    } catch {
+      fail(true);
+    }
+  }
   return (
     <div className="loans">
       <div className="row">
@@ -141,7 +170,7 @@ export default function Ledgers() {
                       type === 'Custom' ? type : undefined,
                     );
               set(await listLedgers());
-              open(ledger);
+              openLedger(ledger.id);
               create(false);
             } catch {
               fail(true);
@@ -199,9 +228,9 @@ export default function Ledgers() {
                 ? 'Define your own fields and steps. Saved in this browser only.'
                 : type in summaries
                   ? 'Ready to use. You can change fields and steps later. Saved in this browser only.'
-                : type === 'Inventory tracker'
-                  ? 'Track tagged items, photos and returns. Switching inventories ends your Google session.'
-                  : 'Request and confirm with a friend using signed files. Each person keeps a local copy.',
+                  : type === 'Inventory tracker'
+                    ? 'Track tagged items, photos and returns. Switching inventories ends your Google session.'
+                    : 'Request and confirm with a friend using signed files. Each person keeps a local copy.',
             )}
           </small>
           <button className="primary" disabled={busy}>
@@ -239,32 +268,22 @@ export default function Ledgers() {
         </p>
       )}
       <div className="ledger-list">
-        {items.map((x) => (
-          <button
-            key={x.id}
-            onClick={() => {
-              try {
-                if (x.id === inventoryId) navigate(tracker);
-                else switchInventory(x.id, tracker);
-              } catch {
-                fail(true);
-              }
-            }}
-          >
-            <b>{x.name}</b>
-            <small>{t('Inventory tracker')} →</small>
-          </button>
-        ))}
-        {ledgers.map((x) => (
-          <button key={x.id} onClick={() => open(x)}>
-            <b>{x.name}</b>
-            <small>
-              {x.custom
-                ? t(x.template ?? 'Custom')
-                : x.currency || t('Other loans')}{' '}
-              →
-            </small>
-          </button>
+        {rows.map((x) => (
+          <div key={x.key} data-sort={x.key}>
+            <button
+              onClick={() => {
+                try {
+                  x.open();
+                } catch {
+                  fail(true);
+                }
+              }}
+            >
+              <b>{x.name}</b>
+              <small>{x.type} →</small>
+            </button>
+            {rows.length > 1 && <Handle name={x.name} move={move} />}
+          </div>
         ))}
       </div>
       <small>

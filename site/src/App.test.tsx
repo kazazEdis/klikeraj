@@ -142,3 +142,12 @@ test('closes the form of a counter deleted in another tab', () => {
   expect(screen.queryByLabelText('Counter name')).toBeNull();
   expect(active(stored()).items).toHaveLength(2);
 });
+test('arrow keys on a counter icon change its place', () => {
+  render(<App />);
+  const handle = screen.getByRole('button', {name: 'Reorder Tasks'});
+  fireEvent.keyDown(handle, {key: 'ArrowRight'});
+  const names = () => active(stored()).items.map((c) => c.name);
+  expect(names()).toEqual(['Water', 'Tasks', 'Reading']);
+  click('Undo');
+  expect(names()).toEqual(['Tasks', 'Water', 'Reading']);
+});

@@ -2,6 +2,7 @@ import {useEffect, useState} from 'react';
 import {useLocale} from '../locale';
 import {localDay, download} from '../model';
 import {TableExport} from '../TableExport';
+import {useUnsaved} from '../unsaved';
 import {keepStorage} from '../persist';
 import {
   choices,
@@ -80,6 +81,10 @@ export default function Loans({
       live = false;
     };
   }, []);
+  const unsaved = useUnsaved(view === 'new', t('Discard what you typed?'));
+  const people = [
+    ...new Set(book.flatMap((r) => [r.borrower, r.lender])),
+  ].slice(0, 30);
   function go(next: typeof view) {
     change(next);
     review(undefined);
@@ -163,7 +168,11 @@ export default function Loans({
       <fieldset disabled={busy || !me}>
         <div className="loan-actions">
           {(['new', 'import', 'ledger'] as const).map((v, i) => (
-            <button key={v} aria-pressed={view === v} onClick={() => go(v)}>
+            <button
+              key={v}
+              aria-pressed={view === v}
+              onClick={() => unsaved.confirmLeave() && go(v)}
+            >
               {t(['Request loan', 'Open record', 'My loans'][i])}
             </button>
           ))}
@@ -176,6 +185,7 @@ export default function Loans({
         {message && <p role="status">{t(message)}</p>}
         {view === 'new' && (
           <form
+            onChange={unsaved.mark}
             onSubmit={(e) => {
               e.preventDefault();
               const f = new FormData(e.currentTarget);
@@ -219,11 +229,21 @@ export default function Loans({
             )}
             <label>
               {t('Your name')}
-              <input name="borrower" required maxLength={80} />
+              <input
+                name="borrower"
+                required
+                maxLength={80}
+                list="loan-people"
+              />
             </label>
             <label>
               {t('Lender')}
-              <input name="lender" required maxLength={80} />
+              <input name="lender" required maxLength={80} list="loan-people" />
+              <datalist id="loan-people">
+                {people.map((x) => (
+                  <option key={x} value={x} />
+                ))}
+              </datalist>
             </label>
             <label>
               {t('Expected return')}

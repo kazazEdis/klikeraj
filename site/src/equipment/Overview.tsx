@@ -34,9 +34,13 @@ export function Overview({
     .filter((r) => r.event === 'Issue' || r.event === 'Return')
     .sort((a, b) => b.from.localeCompare(a.from));
   return (
-    <details className="overview" open={overdue.length > 0 || undefined}>
+    <details className="overview">
       <summary>
-        {t('Overview')} · {t('Overdue')} {overdue.length} ·{' '}
+        {t('Overview')} ·{' '}
+        <span className={overdue.length ? 'danger' : ''}>
+          {t('Overdue')} {overdue.length}
+        </span>{' '}
+        ·{' '}
         {new Intl.NumberFormat(lang, {
           style: 'currency',
           currency: 'EUR',

@@ -20,6 +20,7 @@ import {
 import {Editor, Boards, History, Files, Settings} from './Panels';
 import './App.css';
 import Boundary from './Boundary';
+import {Handle, reorder} from './Sortable';
 import {useLocale, LanguageSelect} from './locale';
 import {
   Dial,
@@ -150,18 +151,12 @@ function Card({
       style={{'--tone': colors[c.color]}}
       onPointerDown={() => select(c)}
       onFocus={() => select(c)}
-      onDragOver={(e) => e.preventDefault()}
-      onDrop={(e) => move(e.dataTransfer.getData('text/plain'), c.id)}
+      data-sort={c.id}
     >
       <div className="row top">
-        <span
-          className="badge"
-          draggable
-          title={t('Drag to reorder')}
-          onDragStart={(e) => e.dataTransfer.setData('text/plain', c.id)}
-        >
+        <Handle className="badge" name={name(c)} move={move}>
           <Icon name={c.icon} size={22} />
-        </span>
+        </Handle>
         <button className="name" onClick={() => open('Edit counter', c)}>
           {name(c)}
         </button>
@@ -426,7 +421,9 @@ export default function App() {
       if (a < 0 || i < 0 || a === i) {
         return false;
       }
-      board.items.splice(i, 0, ...board.items.splice(a, 1));
+      // Without a choice the dial shows the first counter; keep that one.
+      board.selected = selectedCounter(board).id;
+      board.items = reorder(board.items, a, i);
     });
   }
   useEffect(() => {
@@ -648,11 +645,7 @@ export default function App() {
                   onChange={(e) => {
                     const target = e.target.value;
                     if (target === 'Ledgers') {
-                      navigate(
-                        lang === 'hr'
-                          ? '/hr/ledgers/'
-                          : '/ledgers/',
-                      );
+                      navigate(lang === 'hr' ? '/hr/ledgers/' : '/ledgers/');
                       return;
                     }
                     if (!oneOf(modes, target)) return;
@@ -683,7 +676,9 @@ export default function App() {
                 </button>
               </div>
             </div>
-            {instrument && <Instrument {...controls} select={chooseCounter} />}
+            {instrument && (
+              <Instrument {...controls} select={chooseCounter} move={move} />
+            )}
             <div className={instrument ? 'print-only' : ''}>
               <Summary b={b} edit={edit} />
               <div className="row tools">
@@ -786,14 +781,11 @@ export default function App() {
               </button>
               <button
                 onClick={() => {
-                  edit(
-                    (a) => {
-                      const i = a.items.findIndex((x) => x.id === item.id);
-                      if (i < 0) return false;
-                      a.items.splice(i + 1, 0, {...a.items[i], id: uid()});
-                    },
-                    t('Counter duplicated'),
-                  );
+                  edit((a) => {
+                    const i = a.items.findIndex((x) => x.id === item.id);
+                    if (i < 0) return false;
+                    a.items.splice(i + 1, 0, {...a.items[i], id: uid()});
+                  }, t('Counter duplicated'));
                   close();
                 }}
               >

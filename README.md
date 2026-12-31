@@ -58,9 +58,13 @@ The production build generates a linked `index.md` for every sitemap page using 
 
 [Cloudflare Markdown for Agents](https://developers.cloudflare.com/fundamentals/reference/markdown-for-agents/) is an optional additional feature for eligible zones. Under Agent Readiness → Markdown for Agents, review the default Content-Signal policy before enabling Serve Markdown to AI agents. Test the deployed zone using `curl -i -H 'Accept: text/markdown' https://klikeraj.com/guides/` and check for a Markdown content type and Vary on Accept. Direct Markdown files work independently of this setting.
 
+## Reordering
+
+Drag a counter by its icon. Boards, ledgers, ledger fields and workflow steps have a dotted handle. The arrow keys move the focused handle. Entries stay in date order. The order of the ledger list is a preference of this browser and is not part of a backup.
+
 ## Ledgers
 
-Open `/ledgers/` or `/hr/ledgers/`. Custom ledgers store a user-defined schema and entries locally in IndexedDB. Stable field IDs preserve entries through renaming and reordering. Changes from a stale tab are rejected. Spreadsheet copy and CSV include only filtered entries. These exports do not restore the schema. Use **Download full backup** at the bottom of the ledger for that.
+Open `/ledgers/` or `/hr/ledgers/`. Custom ledgers store a user-defined schema and entries locally in IndexedDB. Stable field IDs preserve entries through renaming and reordering. Changes from a stale tab are rejected. Each entry shows as one row, and one tap moves it to its next status. A status that needs notes, a photo or approval opens the form instead. Spreadsheet copy and CSV include only filtered entries. These exports do not restore the schema. Use **Download full backup** at the bottom of the ledger for that.
 
 Items open the inventory tracker with optional Google sync. Columns X–Z hold category, registration photo link and asset details. Back up older sheets before editing. Currency and other loan ledgers exchange signed files manually between two browser profiles. Compare device codes with the other party independently. Signatures show key continuity only. There is no payment processing, automatic message delivery or central conflict resolution. Clearing site data removes the local signing key.
 

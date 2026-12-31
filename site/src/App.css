@@ -19,8 +19,11 @@ article {
   display: grid;
   place-items: center;
   flex: none;
-  cursor: grab;
+  padding: 0;
+  min-width: 0;
+  min-height: 0;
 }
+
 .name {
   font-size: 21px;
   letter-spacing: -0.7px;
@@ -392,3 +395,45 @@ form {
 .app-switch [aria-current] {background:var(--ink);color:var(--paper)}
 .app-switch a:hover,.app-switch button:hover {background:var(--bg)}
 @media(max-width:540px){.app-switch {display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+.handle {
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+.grip {
+  color: var(--muted);
+  flex: none;
+}
+[data-dragging] {
+  position: relative;
+  z-index: 5;
+  opacity: 0.88;
+  pointer-events: none;
+}
+[data-dragging] .handle {
+  cursor: grabbing;
+}
+[data-over] {
+  outline: 2px dashed var(--ink);
+  outline-offset: 2px;
+}
+.board-row[data-dragging] {
+  background: var(--paper);
+  border-radius: 12px;
+}
+.board-row > button:not(.grip):nth-of-type(2) {
+  margin-right: auto;
+}
+.more-options[open] {
+  display: grid;
+  gap: 14px;
+}
+.more-options summary {
+  cursor: pointer;
+  font-weight: 650;
+  font-size: 14px;
+  padding: 8px 0;
+}

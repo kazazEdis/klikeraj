@@ -42,6 +42,8 @@ const Locale = createContext<LocaleValue>({
   equipment: false,
   loans: false,
   navigate: (path) => location.assign(path),
+  ledger: '',
+  openLedger: () => {},
   setLang: () => {},
   lang: 'en',
   t: (s) => s,
@@ -49,7 +51,7 @@ const Locale = createContext<LocaleValue>({
 });
 export const useLocale = () => useContext(Locale);
 export function Languages({children}: {children: React.ReactNode}) {
-  const {equipment, loans, navigate} = useNavigation();
+  const {equipment, loans, navigate, ledger, openLedger} = useNavigation();
   const [lang, choose] = useState(firstLanguage);
   function setLang(next: Language) {
     if (next === 'en' || croatian) choose(next);
@@ -85,7 +87,7 @@ export function Languages({children}: {children: React.ReactNode}) {
           ? 'Klikeraj – Besplatni online brojač i evidencija posudbi'
           : 'Klikeraj – Free Online Tally Counter and Item Lending Tracker';
     url.searchParams.delete('lang');
-    window.history.replaceState(null, '', url);
+    window.history.replaceState(window.history.state, '', url);
     try {
       localStorage.setItem(storageKey, lang);
     } catch {
@@ -95,7 +97,17 @@ export function Languages({children}: {children: React.ReactNode}) {
   const name = (x: Named) => (x.defaultName ? t(x.name) : x.name);
   return (
     <Locale.Provider
-      value={{lang, setLang, t, name, equipment, loans, navigate}}
+      value={{
+        lang,
+        setLang,
+        t,
+        name,
+        equipment,
+        loans,
+        navigate,
+        ledger,
+        openLedger,
+      }}
     >
       {children}
     </Locale.Provider>

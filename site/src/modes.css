@@ -144,17 +144,26 @@ body {
   max-height: 300px;
   overflow: auto;
 }
-.switcher button {
-  padding: 12px;
-  gap: 12px;
-  text-align: left;
-  justify-content: start;
+.switcher > div {
+  display: flex;
+  align-items: center;
   border: 1.5px solid transparent;
   border-radius: 16px;
+}
+.switcher button {
+  flex: 1;
+  min-width: 0;
+  padding: 12px;
+  text-align: left;
+  justify-content: start;
   min-height: 66px;
   font-size: 15px;
 }
-.switcher button[aria-pressed='true'] {
+.switcher .tile-handle {
+  flex: none;
+  padding-right: 0;
+}
+.switcher > [data-selected='true'] {
   background: var(--highlight);
   border-color: var(--accent);
 }
@@ -259,7 +268,7 @@ kbd {
   letter-spacing: -0.045em;
 }
 .dial-name span:nth-child(2),
-.switcher button > span:nth-child(2) {
+.switcher button > span:first-child:not(.tile) {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
