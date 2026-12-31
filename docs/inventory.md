@@ -71,3 +71,7 @@ Google Sheets → Daily Drive backups is optional. On the first successful idle 
 ## Connection status and refresh
 
 Last checked shows the latest successful version check or transfer. Refresh checks the linked spreadsheet and can also send pending local edits. Owners can work offline, while employees need a connection. Pressing an edit or handoff button starts a read-only version check. Clicking or using the keyboard waits for a current register before opening the form. If the selected tool changed, review the new state and choose the action again. The existing write-time checks remain in place.
+
+## Testing the shared Drive file
+
+`/inventory-tracker/?drivetest` tests a possible replacement for the shared Google Sheet on real Google Drive. It uses made-up items in its own files and offers to delete them at the end. The first part needs one login. The second part invites another Google account, which opens the test link, logs in and selects the shared files once. That selection needs `VITE_GOOGLE_PICKER_KEY`.

@@ -9,7 +9,7 @@ import {SyncStatus, useSheetCheck, changedTool} from './SyncStatus';
 import {dailyBackup} from './safety';
 import {reconcile as mergeChanges} from './reconcile';
 import {Overview} from './Overview';
-import Team from './Team';
+import Team, {pausedNote} from './Team';
 import {AccessPanel} from './AccessPanel';
 import {Labels, Scanner, Report, Directory, decodeTag} from './Field';
 import {storeOf} from './shared';
@@ -20,7 +20,7 @@ import {onSave} from '../records';
 import {DriveStatus} from '../sync/DriveStatus';
 import {schedule, useDrive} from '../sync/session';
 import {ItemClashes, Placement} from './DrivePanels';
-import {useEffect, useRef, useState} from 'react';
+import {lazy, Suspense, useEffect, useRef, useState} from 'react';
 import {useLocale} from '../locale';
 import Icon from '../Icon';
 import {localDay} from '../model';
@@ -31,6 +31,7 @@ import {ToolForm, Inspect, Log} from './Transactions';
 import {Sheets, Files} from './Transfers';
 import './equipment.css';
 
+const Trial = lazy(() => import('./Trial'));
 const actions = ['Scan QR', 'People', 'Shift report', 'QR labels'] as const;
 type Panel =
   | {title: (typeof actions)[number]; tool?: undefined}
@@ -57,7 +58,11 @@ const filters = [
 ] as const;
 
 export default function Equipment(session: OwnerSession) {
-  return location.hash.startsWith('#team=') ? (
+  return new URLSearchParams(location.search).has('drivetest') ? (
+    <Suspense fallback={null}>
+      <Trial />
+    </Suspense>
+  ) : location.hash.startsWith('#team=') ? (
     <Team />
   ) : (
     <PersonalEquipment {...session} />
@@ -195,6 +200,7 @@ function PersonalEquipment({
         notify('Register updated. Check the latest handoff.');
         return;
       }
+      await storeOf(link).check?.(token, link);
       const changed = (await sheet.read(button)) !== link.version;
       let next = snapshot;
       if (changed) {
@@ -246,7 +252,9 @@ function PersonalEquipment({
       setSyncError(
         reason === 'Conflict'
           ? 'The sheet changed. Back up your work and load the latest sheet.'
-          : 'Sync paused. Check your connection or sign in again.',
+          : reason === 'Paused'
+            ? pausedNote
+            : 'Sync paused. Check your connection or sign in again.',
       );
     } finally {
       locked.current = false;

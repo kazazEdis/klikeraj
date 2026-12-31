@@ -38,25 +38,47 @@ export async function selectResource(
   id: string,
   folder: boolean,
 ) {
+  const [chosen] = await choose(
+    token,
+    id ? [id] : [],
+    folder ? 'FOLDERS' : 'SPREADSHEETS',
+  );
+  return chosen;
+}
+// The file and the photo folder of a shared inventory, in one step.
+export function selectShared(token: string, ids: string[]) {
+  return choose(token, ids, 'DOCS');
+}
+async function choose(
+  token: string,
+  ids: string[],
+  kind: 'FOLDERS' | 'SPREADSHEETS' | 'DOCS',
+) {
   if (!key) throw Error('Picker unavailable');
   await ready();
-  const view = new google.picker.DocsView(
-    folder ? google.picker.ViewId.FOLDERS : google.picker.ViewId.SPREADSHEETS,
-  );
-  if (id) view.setFileIds(id);
+  const view = new google.picker.DocsView(google.picker.ViewId[kind]);
+  if (ids.length) view.setFileIds(ids.join(','));
   view.setMode(google.picker.DocsViewMode.LIST);
-  if (folder) view.setIncludeFolders(true).setSelectFolderEnabled(true);
-  return new Promise<string>((resolve, reject) => {
-    const picker = new google.picker.PickerBuilder()
+  if (kind !== 'SPREADSHEETS')
+    view.setIncludeFolders(true).setSelectFolderEnabled(true);
+  return new Promise<string[]>((resolve, reject) => {
+    const builder = new google.picker.PickerBuilder()
       .setAppId(client.split('-')[0])
       .setDeveloperKey(key)
       .setOAuthToken(token)
-      .addView(view)
+      .addView(view);
+    if (ids.length > 1)
+      builder.enableFeature(google.picker.Feature.MULTISELECT_ENABLED);
+    const picker = builder
       .setCallback((result) => {
         if (result.action === google.picker.Action.PICKED) {
           picker.dispose();
-          const chosen = result.docs?.[0]?.id;
-          if (chosen && (!id || chosen === id)) resolve(chosen);
+          const chosen = (result.docs ?? []).map((x) => x.id);
+          if (
+            chosen.length &&
+            (!ids.length || chosen.every((id) => ids.includes(id)))
+          )
+            resolve(chosen);
           else reject(Error('Wrong file'));
         } else if (result.action === google.picker.Action.CANCEL) {
           picker.dispose();

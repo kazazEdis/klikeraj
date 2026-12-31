@@ -4,24 +4,31 @@ import {useEffect, useRef, useState} from 'react';
 import {useLocale} from '../locale';
 import {localDay} from '../model';
 import Icon from '../Icon';
-import {inspectResource, teamLink, type Resources} from './access';
+import {
+  inspectResource,
+  teamLink,
+  type Resource,
+  type Resources,
+} from './access';
 import {client, configured, loadGoogle, signIn} from './google';
-import {openLoans, type Link, type State, type Tool} from './register';
-import {send, storeOf} from './shared';
+import {openLoans, type State, type Tool} from './register';
+import {missing, send, storeOf} from './shared';
 import {TeamMode} from './Media';
 import {Scanner} from './Field';
 import {Inspect} from './Transactions';
-import {pickerEnabled, selectResource} from './picker';
+import {pickerEnabled, selectResource, selectShared} from './picker';
 import type {Photos} from './storage';
 
+export const pausedNote =
+  'Shared saving is paused, because Google Drive no longer refuses outdated saves. You can still view the inventory.';
 async function verify(token: string, link: Resources) {
   await Promise.all([
-    inspectResource(token, link.id, 'id'),
+    inspectResource(token, link.id, 'id', link.place),
     inspectResource(token, link.folder, 'folder'),
   ]);
 }
 
-async function openTeam(token: string, link: Resources & Pick<Link, 'place'>) {
+async function openTeam(token: string, link: Resources) {
   const incoming = await storeOf(link).pull(
     token,
     link.id,
@@ -44,7 +51,7 @@ export default function Team() {
   const [busy, wait] = useState(false);
   const [error, fail] = useState('');
   const [token, setToken] = useState('');
-  const [need, pick] = useState<keyof Resources>();
+  const [need, pick] = useState<Resource>();
   const [data, set] = useState<State>();
   const sheet = useSheetCheck(token, data?.link);
   const [tool, choose] = useState<Tool>();
@@ -134,7 +141,11 @@ export default function Team() {
         if (live) {
           close();
           set(next);
-          notify('Register updated. Check the latest handoff.');
+          notify(
+            link.place && missing(data!, next)
+              ? 'A saved handoff is missing from the shared inventory. Check the latest handoffs and tell the owner.'
+              : 'Register updated. Check the latest handoff.',
+          );
         }
       } catch {
         if (live)
@@ -165,7 +176,7 @@ export default function Team() {
               ? 'Register changed. Sign in again and check the latest handoff.'
               : 'Access unavailable. Sign in again or contact the owner.',
           );
-        else fail(failure);
+        else fail(e?.message === 'Paused' ? pausedNote : failure);
       })
       .finally(() => {
         if (id === generation.current) wait(false);
@@ -178,10 +189,13 @@ export default function Team() {
     const access = token || (await signIn(client));
     if (id !== generation.current) return;
     setToken(access);
-    if (need) await selectResource(access, resources[need], need === 'folder');
+    if (need === 'id' && resources.place)
+      await selectShared(access, [resources.id, resources.folder]);
+    else if (need)
+      await selectResource(access, resources[need], need === 'folder');
     for (const key of ['id', 'folder'] as const) {
       try {
-        await inspectResource(access, resources[key], key);
+        await inspectResource(access, resources[key], key, resources.place);
       } catch (e) {
         if (id !== generation.current) return;
         if (e instanceof Error && ['403', '404'].includes(e.message)) {
@@ -236,7 +250,9 @@ export default function Team() {
             need === 'folder'
               ? 'Select photo folder'
               : need === 'id'
-                ? 'Select shared spreadsheet'
+                ? resources.place
+                  ? 'Select the shared files'
+                  : 'Select shared spreadsheet'
                 : 'Sign in with Google',
           )}
         </button>

@@ -94,14 +94,18 @@ export function SyncStatus({
         : error
           ? 'Sync paused'
           : pending
-            ? 'Sheet update pending'
+            ? link.place
+              ? 'Update pending'
+              : 'Sheet update pending'
             : 'Connected';
   return (
     <div className="sheet-status" data-ready={status === 'Connected'}>
       <div className="sheet-detail">
         <strong>
           <span aria-hidden="true" />
-          {owner ? (
+          {link.place ? (
+            t('Google Drive')
+          ) : owner ? (
             <a
               target="_blank"
               rel="noreferrer"
