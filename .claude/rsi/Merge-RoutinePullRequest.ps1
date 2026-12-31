@@ -1,9 +1,11 @@
 <#
 .SYNOPSIS
-  Check a routine pull request against the merge policy on main, and merge it with -Execute.
+  Check a pull request against the merge policy on main, and merge it with -Execute.
 .DESCRIPTION
   The gate rules come from a private RSI checkout at the revision that the policy pins. This public
   repository holds only the policy and this adapter. Fetch the pull request's base and head first.
+  Every pull request also needs an independent review of its exact head, recorded in a comment by a merge
+  actor. That comment is the agent's own statement. GitHub does not verify who reviewed.
 #>
 [CmdletBinding()]
 param(
@@ -57,11 +59,15 @@ function Read-Decision {
     if ($policy.repository -cne $name -or $policy.routineApproval -cne 'tests-only' -or $policy.mergeTransport -cne 'agent-api') {
         throw 'The policy on main does not match this adapter.'
     }
-    if ($policy.targetPaths -isnot [array] -or !$policy.targetPaths.Count -or $policy.protectedPaths -isnot [array]) {
+    if ($policy.targetPaths -isnot [array] -or $policy.protectedPaths -isnot [array]) {
         throw 'The policy must list targetPaths and protectedPaths.'
     }
     foreach ($path in @($policy.targetPaths) + @($policy.protectedPaths)) {
         if ($path -isnot [string] -or !$path.Trim() -or $path -match '^[\\/]|(^|/)\.\.?(/|$)|[\\*?\[\]:]') { throw 'The policy contains an invalid path.' }
+    }
+    # An active RSI config names promotion targets, and promotions need RSI's own gate.
+    if (!$policy.targetPaths.Count -and (Read-Git $Repository @('ls-tree', '--name-only', $base, '--', '.claude/rsi.yml'))) {
+        throw 'RSI is active on main, so the policy must list its target paths.'
     }
     Assert-Unchanged $Repository $base '.claude/rsi/Merge-RoutinePullRequest.ps1' $PSCommandPath
     foreach ($script in 'Get-RsiPullRequestScope.ps1', 'Get-RsiMergeDecision.ps1', 'Invoke-RsiAtomicPush.ps1') {
@@ -69,15 +75,29 @@ function Read-Decision {
     }
 
     $scope = & (Join-Path $RsiRoot 'Get-RsiPullRequestScope.ps1') -BaseSha $base -HeadSha $ExpectedHead `
-        -TargetPath $policy.targetPaths -ProtectedPath $policy.protectedPaths -Repository $Repository | ConvertFrom-Json -AsHashtable
+        -TargetPath $policy.targetPaths -ProtectedPath $policy.protectedPaths -NoPromotionTargets:(!$policy.targetPaths.Count) -Repository $Repository | ConvertFrom-Json -AsHashtable
     $reviews = @(Read-GitHub @("$endpoint/pulls/$PullRequest/reviews?per_page=100") | ForEach-Object { $_ })
     $checks = @((Read-GitHub @("$endpoint/commits/$ExpectedHead/check-runs?filter=latest&per_page=100")).check_runs)
     $runs = @((Read-GitHub @("$endpoint/actions/runs?head_sha=$ExpectedHead&event=pull_request&per_page=100")).workflow_runs)
+    $comments = @(Read-GitHub @("$endpoint/issues/$PullRequest/comments?per_page=100") | ForEach-Object { $_ })
+    Assert-OnePage $comments 'comments'
     Assert-OnePage $reviews 'reviews'
     Assert-OnePage $checks 'checks'
     Assert-OnePage $runs 'workflow runs'
-    & (Join-Path $RsiRoot 'Get-RsiMergeDecision.ps1') -Policy $policy -PullRequest $pr -Scope $scope -Reviews $reviews `
+    $result = & (Join-Path $RsiRoot 'Get-RsiMergeDecision.ps1') -Policy $policy -PullRequest $pr -Scope $scope -Reviews $reviews `
         -Checks $checks -WorkflowRuns $runs -Merger (Read-GitHub @('user')).login | ConvertFrom-Json -AsHashtable
+    # The newest verdict on this exact head counts. GitHub lists comments oldest first.
+    $verdict = 'missing'
+    foreach ($comment in $comments) {
+        if ($comment.user.login -in $policy.mergeActors -and
+            $comment.body -cmatch "(?m)^Independent review: (APPROVE|CHANGES|OWNER) $ExpectedHead\r?$") { $verdict = $Matches[1] }
+    }
+    $result.independentReview = $verdict
+    if ($verdict -cne 'APPROVE') {
+        $result.ready = $false
+        $result.reasons = @($result.reasons | Where-Object { $_ }) + "The independent review of this head is: $verdict."
+    }
+    $result
 }
 
 $decision = Read-Decision

@@ -31,6 +31,7 @@ function global:gh {
             @{ merged = $true; sha = 'd' * 40 }
             break
         }
+        'issues/7/comments' { , @($state.comments); break }
         'pulls/7/reviews' { , @($state.reviews); break }
         'pulls/7$' {
             $repo = @{ full_name = 'kazazEdis/klikeraj' }
@@ -56,9 +57,14 @@ function global:gh {
     }
     ConvertTo-Json -InputObject $body -Depth 8
 }
+function New-Verdict {
+    param([string] $Verdict, [string] $Head, [string] $Login = 'kazazEdis')
+    @{ user = @{ login = $Login }; body = "Independent review: $Verdict $Head`r`n`r`nNothing blocking." }
+}
 function Assert-Run {
     param([string] $Label, [int] $Exit, [string] $Match, [string] $Head = $script:routine, [hashtable] $Change = @{}, [switch] $Execute, [string[]] $Lock = @())
     $global:mergeFixture = @{ base = $script:base; main = $script:base; head = $Head; parent = $script:base; conclusion = 'success'; reviews = @(); lock = ''
+        comments = @(New-Verdict 'APPROVE' $Head)
         calls = [Collections.Generic.List[string]]::new(); locks = [Collections.Generic.List[string]]::new() }
     foreach ($key in $Change.Keys) { $global:mergeFixture[$key] = $Change[$key] }
     $global:LASTEXITCODE = 0
@@ -83,9 +89,9 @@ try {
         $null = New-Item -ItemType Directory -Path $script:rsi
         Invoke-Git $script:rsi init -q -b main
         $null = Save-Commit $script:rsi 'Get-RsiPullRequestScope.ps1' @'
-param($BaseSha, $HeadSha, $TargetPath, $ProtectedPath, $Repository)
+param($BaseSha, $HeadSha, $TargetPath, $ProtectedPath, $Repository, [switch] $NoPromotionTargets)
 $paths = @(git -C $Repository diff --name-only $BaseSha $HeadSha)
-$kind = 'routine-candidate'
+$kind = if ($TargetPath -or $NoPromotionTargets) { 'routine-candidate' } else { 'unclassified' }
 foreach ($path in $paths) {
     if ($TargetPath | Where-Object { $path -eq $_ -or $path.StartsWith("$_/") }) { $kind = 'promotion-candidate' }
     if ($ProtectedPath | Where-Object { $path -eq $_ -or $path.StartsWith("$_/") }) { $kind = 'protected' }
@@ -114,17 +120,27 @@ function Exit-RsiGitLock { param($Repository, $Remote, $Ref, $Sha) $global:merge
 
     Invoke-Git $project switch -qc topic
     $script:routine = Save-Commit $project 'site/guides/index.html' 'text'
-    Assert-Run 'A routine change with passing tests is ready' 0 '"ready": true'
+    Assert-Run 'A change with passing tests and an approved review is ready' 0 '"ready": true'
     Assert-Run 'Failed tests block' 1 '"ready": false' -Change @{ conclusion = 'failure' }
     Assert-Run 'A changes request blocks' 1 '"ready": false' -Change @{ reviews = @(@{ id = 1; state = 'CHANGES_REQUESTED'; user = @{ login = 'someone' }; submitted_at = '2026-01-01T00:00:00Z' }) }
     Assert-Run 'A moved main blocks' 2 'not based on current main' -Change @{ main = 'c' * 40 }
-    foreach ($case in @(@('site/src/App.css', 'promotion-candidate'), @('site/index.html', 'promotion-candidate'), @('package.json', 'protected'),
-            @('scripts/metrics.mjs', 'protected'), @('MEMORY/site.md', 'protected'), @('site/hr/privacy/index.html', 'protected'))) {
+    $old = New-Verdict 'APPROVE' $script:base
+    $yes = New-Verdict 'APPROVE' $script:routine
+    foreach ($case in @(@('No review', 'missing', @()), @('A review of an older head', 'missing', @($old)),
+            @('A review by someone else', 'missing', @(New-Verdict 'APPROVE' $script:routine 'stranger')),
+            @('A later request for changes', 'CHANGES', @($yes, (New-Verdict 'CHANGES' $script:routine))),
+            @('A review that defers to the owner', 'OWNER', @(New-Verdict 'OWNER' $script:routine)))) {
+        Assert-Run "$($case[0]) blocks" 1 "review of this head is: $($case[1])" -Change @{ comments = $case[2] }
+    }
+    foreach ($case in @(@('site/src/App.css', 0, 'routine-candidate'), @('site/index.html', 0, 'routine-candidate'), @('MEMORY/site.md', 0, 'routine-candidate'),
+            @('package-lock.json', 0, 'routine-candidate'), @('package.json', 1, 'protected'), @('scripts/metrics.mjs', 1, 'protected'),
+            @('docs/decisions/0001-free-frontend-only.md', 1, 'protected'), @('site/hr/privacy/index.html', 1, 'protected'))) {
         Invoke-Git $project switch -q --detach $script:base
-        Assert-Run "$($case[0]) waits for the owner" 1 "`"classification`": `"$($case[1])`"" -Head (Save-Commit $project $case[0] 'x')
+        Assert-Run "Scope of $($case[0])" $case[1] "`"classification`": `"$($case[2])`"" -Head (Save-Commit $project $case[0] 'x')
     }
     if (!$RsiRoot) {
         Assert-Run 'Failed tests never take the lock' 1 '"ready": false' -Execute -Change @{ conclusion = 'failure' }
+        Assert-Run 'A missing review never takes the lock' 1 'is: missing' -Execute -Change @{ comments = @() }
         Assert-Run 'Execute merges the tested head' 0 '"merged": true' -Execute -Lock 'take', 'release'
         Assert-Run 'A released lock is reused' 0 '"merged": true' -Execute -Change @{ lock = 'RSI merge lock released 1' } -Lock 'take', 'release'
         Assert-Run 'A held lock blocks' 2 'Another run holds' -Execute -Change @{ lock = 'RSI merge lock 1' }
@@ -134,6 +150,10 @@ function Exit-RsiGitLock { param($Repository, $Remote, $Ref, $Sha) $global:merge
         Invoke-Git $script:rsi checkout -q -- .
         Add-Content $adapter '# edited'
         Assert-Run 'An edited adapter is refused' 2 'differs from the trusted revision'
+        Invoke-Git $project checkout -q -- .
+        Invoke-Git $project switch -q --detach $script:base
+        $script:base = Save-Commit $project '.claude/rsi.yml' 'active'
+        Assert-Run 'An active RSI config needs target paths' 2 'must list its target paths' -Head (Save-Commit $project 'README.md' 'x')
     }
     'PASS: merge adapter'
 } finally {
