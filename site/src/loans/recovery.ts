@@ -1,4 +1,4 @@
-import {update} from 'idb-keyval';
+import {change} from '../records';
 import {download, isObject, localDay} from '../model';
 import {
   actingAs,
@@ -188,7 +188,7 @@ export async function restoreLoans(
   const listed = new Set(ledgers.map((l) => l.id));
   let added = 0;
   let home: string | undefined;
-  await update<LocalEntry[]>(bookName, (old = []) => {
+  await change<LocalEntry[]>(bookName, (old = []) => {
     // An interrupted restore can leave rows that no ledger shows.
     const rows = old.filter((row) => listed.has(row.ledger));
     added = 0;
@@ -214,7 +214,7 @@ export async function restoreLoans(
   try {
     await listRestored(ledger, reserved);
   } catch (error) {
-    await update<LocalEntry[]>(bookName, (old = []) =>
+    await change<LocalEntry[]>(bookName, (old = []) =>
       old.filter((row) => row.ledger !== ledger.id),
     );
     throw error;

@@ -1,5 +1,5 @@
 import {useState} from 'react';
-import {get} from 'idb-keyval';
+import {read} from '../records';
 import {useLocale} from '../locale';
 import {bookKey, exportLedger} from './backup';
 import {deleteLedger, renameLedger, type Ledger} from './ledger';
@@ -110,7 +110,7 @@ export default function Manage({
               'Could not delete. Reopen the ledger for the latest changes.',
               async () => {
                 // Another tab may have saved entries this screen never showed.
-                const latest = await get<Book>(bookKey(ledger.id));
+                const latest = await read<Book>(bookKey(ledger.id));
                 if ((latest?.revision ?? 0) !== book.revision) throw Error();
                 if (filled) exportLedger(ledger, book);
                 await deleteLedger(ledger.id);
