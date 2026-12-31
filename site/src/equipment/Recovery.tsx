@@ -2,7 +2,7 @@ import {useEffect, useState} from 'react';
 import {useLocale} from '../locale';
 import {snapshots, recovery, backup} from './storage';
 import {reconcile} from './reconcile';
-import {pull} from './google';
+import {storeOf} from './shared';
 import type {Actions} from './Transactions';
 
 export function Recovery({data, run, commit}: Actions) {
@@ -60,7 +60,7 @@ export function Merge({data, run, commit, token}: Actions & {token: string}) {
         onClick={() =>
           run(async () => {
             if (!data.link) return;
-            const remote = await pull(token, data.link.id);
+            const remote = await storeOf(data.link).pull(token, data.link.id);
             if (remote.link.version === data.link.version) {
               set('No remote changes');
               return;

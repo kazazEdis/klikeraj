@@ -12,7 +12,8 @@ import {Overview} from './Overview';
 import Team from './Team';
 import {AccessPanel} from './AccessPanel';
 import {Labels, Scanner, Report, Directory, decodeTag} from './Field';
-import {publish, pull, client, configured, loadGoogle, signIn} from './google';
+import {storeOf} from './shared';
+import {client, configured, loadGoogle, signIn} from './google';
 import {sessionRejected, sheetMissing} from './session';
 import {pauseInventory} from '../login';
 import {onSave} from '../records';
@@ -197,7 +198,7 @@ function PersonalEquipment({
       const changed = (await sheet.read(button)) !== link.version;
       let next = snapshot;
       if (changed) {
-        const remote = await pull(
+        const remote = await storeOf(link).pull(
           token,
           link.id,
           snapshot.dirty ? undefined : snapshot,
@@ -216,7 +217,7 @@ function PersonalEquipment({
         set(next);
       }
       if (next.dirty) {
-        const updated = await publish(token, next);
+        const updated = await storeOf(link).publish(token, next);
         next = await save(next, {...next, link: updated, dirty: false});
         set(next);
       } else if (background && !changed) {

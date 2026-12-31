@@ -5,18 +5,9 @@ import {useLocale} from '../locale';
 import {localDay} from '../model';
 import Icon from '../Icon';
 import {inspectResource, teamLink, type Resources} from './access';
-import {
-  client,
-  configured,
-  loadGoogle,
-  signIn,
-  publish,
-  pull,
-  version,
-} from './google';
-import {openLoans, type State, type Tool} from './register';
-import {reconcile} from './reconcile';
-import {evolve, project} from './history';
+import {client, configured, loadGoogle, signIn} from './google';
+import {openLoans, type Link, type State, type Tool} from './register';
+import {send, storeOf} from './shared';
 import {TeamMode} from './Media';
 import {Scanner} from './Field';
 import {Inspect} from './Transactions';
@@ -30,8 +21,13 @@ async function verify(token: string, link: Resources) {
   ]);
 }
 
-async function openTeam(token: string, link: Resources) {
-  const incoming = await pull(token, link.id, undefined, link.folder);
+async function openTeam(token: string, link: Resources & Pick<Link, 'place'>) {
+  const incoming = await storeOf(link).pull(
+    token,
+    link.id,
+    undefined,
+    link.folder,
+  );
   return {...incoming.data, link: incoming.link, dirty: false, revision: ''};
 }
 
@@ -127,7 +123,8 @@ export default function Team() {
       try {
         await verify(token, link);
         if (!live || document.hidden) return;
-        const changed = (await version(token, link.id)) !== link.version;
+        const changed =
+          (await storeOf(link).version(token, link.id)) !== link.version;
         if (!live || document.hidden || tool) return;
         if (!changed) {
           sheet.checked();
@@ -285,49 +282,28 @@ export default function Team() {
   }
   async function commit(next: State, photos: Photos = new Map()) {
     const id = generation.current;
-    await verify(token, linked);
-    if (id !== generation.current) return;
-    const rows = evolve(current, next);
-    const pending = {...current, ...project(rows)};
-    const uploaded = new Map<string, string>();
-    let candidate: State = pending;
-    let saved;
-    // Keep the original baseline. Only replay on tags no other writer touched.
-    for (let attempt = 0; attempt < 3; attempt++) {
-      try {
-        saved = await publish(token, candidate, photos, uploaded);
-        break;
-      } catch (e) {
-        if (!(e instanceof Error) || e.message !== 'Conflict') throw e;
-        await verify(token, linked);
-        const remote = await pull(token, linked.id, undefined, linked.folder);
-        if (id !== generation.current) return;
-        const edits = rows.slice(linked.count);
-        if (
-          edits.length &&
-          edits.every((edit) => remote.data.rows.some((v) => v.id === edit.id))
-        ) {
-          saved = remote.link;
-          break;
-        }
-        const result = reconcile(pending, remote);
-        if (result.conflicts || attempt === 2) {
-          set({...current, ...remote.data, link: remote.link});
-          close();
-          notify(
-            'Not saved. Another employee updated the register. Check the current holder.',
-          );
-          return;
-        }
-        candidate = result.merged;
-      }
+    const result = await send(
+      token,
+      {...current, link: linked},
+      next,
+      photos,
+      () => verify(token, linked),
+      () => id === generation.current,
+    );
+    if (!result) return;
+    if ('newer' in result) {
+      set(result.newer);
+      close();
+      notify(
+        'Not saved. Another employee updated the register. Check the current holder.',
+      );
+      return;
     }
-    if (!saved) throw Error('Conflict');
     if (id !== generation.current) return;
     // Refresh from the sheet so new images use Drive IDs and no JPEGs remain in state.
     let updated;
     try {
-      updated = await openTeam(token, saved);
+      updated = await openTeam(token, result.saved);
     } catch {
       if (id === generation.current)
         lock('Handoff saved. Sign in again to refresh the register.');

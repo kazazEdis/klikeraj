@@ -1,7 +1,7 @@
 import {useEffect, useRef, useState, type PointerEvent} from 'react';
 import {useLocale} from '../locale';
 import Icon from '../Icon';
-import {version} from './google';
+import {storeOf} from './shared';
 import type {State, Link} from './register';
 
 // A press can become a scroll. Only read the version until the click is confirmed.
@@ -20,7 +20,7 @@ export function useSheetCheck(token: string, link?: Link) {
   function prepare(e: PointerEvent<HTMLButtonElement>) {
     if (!link || !token || !navigator.onLine || !e.isPrimary || e.button !== 0)
       return;
-    const request = version(token, link.id);
+    const request = storeOf(link).version(token, link.id);
     // A cancelled gesture has no consumer. A click still receives the original rejection.
     void request.catch(() => {});
     probe.current = {
@@ -43,7 +43,7 @@ export function useSheetCheck(token: string, link?: Link) {
       performance.now() - pending.at < 1200
     )
       return pending.request;
-    return version(token, link.id);
+    return storeOf(link).version(token, link.id);
   }
   function checked() {
     if (link) setCheck({id: link.id, time: new Date().toISOString()});
