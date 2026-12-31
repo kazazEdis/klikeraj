@@ -249,3 +249,8 @@
 .loans > .loan-actions {
   margin-top: 12px;
 }
+.loan-backup {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+}
