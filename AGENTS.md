@@ -20,3 +20,7 @@ Place Vitest tests beside the code they exercise. Run `npm run verify` before sh
 Add durable facts to a relevant `MEMORY/` note. Use lowercase kebab-case Markdown paths, a unique H1, a blank line and a plain one-line summary. Link to evidence using relative Markdown links. Run `npm run memory:index` and commit the regenerated index with the notes. Record architectural decisions under `docs/decisions/`. Keep temporary plans and raw session transcripts out of memory.
 
 For explicit RSI work, follow the [project RSI skill](.agents/skills/rsi/SKILL.md). Its proposal is inactive. Ordinary development uses the checks above.
+
+## Merging
+
+The [merge policy](.claude/rsi/merge-policy.json) on main allows tests-only merging of routine pull requests. The agent that tests a routine pull request merges it once every required check passes on the exact current head, using the existing GitHub account. Follow the [merge steps](.agents/skills/rsi/SKILL.md#merge-a-routine-pull-request). Do not wait for a second reviewer or a routine owner confirmation. Recheck the base, head, scope, checks and unresolved change requests. Never merge protected paths or RSI target paths this way: the owner decides those. If tests fail, fix and run them again.
