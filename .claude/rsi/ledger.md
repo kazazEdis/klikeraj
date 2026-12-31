@@ -21,3 +21,11 @@ Bootstrap estimates use one possible measurable improvement as the unit. First-l
 - RSI's merge runner requires copies of its scripts in the project. RSI is private and this repository is public, so an [adapter](Merge-RoutinePullRequest.ps1) runs RSI's own scope and decision scripts from a separate checkout at the pinned revision.
 - Target paths come from the pending proposal. No round ran, no fold was spent and the proposal stays inactive.
 - Pending: a first routine pull request merged under this policy, and RSI's phrasing check, which was not run.
+
+## Shared inventory file, pull request 10 · 2026-12-31
+
+- Owner: “resolve all PR's using RSI autonomously”. This covers the pull requests open at that time. The standing merge policy is unchanged.
+- The merge decision script classified the change as protected, because it touches app code, project memory and a decision record. The merge therefore rests on the owner's message, not on the tests-only policy.
+- A fresh reviewer that saw only the code and the purpose of the change found nothing blocking. Its findings about the shared file were fixed with tests before the merge. One is left: a test photo can stay in the second account's Drive if its save fails.
+- No KPI round ran and no fold was spent. The formal blind critic was not used, because it judges KPI rounds. RSI's phrasing check was not run.
+- `npm run metrics` gave memoryIntegrity 1, initialGzipBytes 65,359 and bilingualPairs 16.

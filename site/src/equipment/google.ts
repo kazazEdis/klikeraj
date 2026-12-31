@@ -4,7 +4,7 @@ export {sheetId} from './access';
 export {client, configured, identity, loadGoogle, signIn} from '../google';
 import {get, set} from 'idb-keyval';
 import {isObject, uid} from '../model';
-import {photoKeys, type State, type Link} from './register';
+import {photoKeys, type Link, type Register, type State} from './register';
 import {project, tableRows, columns, upgrade} from './history';
 import {readPhoto, validPhoto, type Photos} from './storage';
 
@@ -27,34 +27,22 @@ async function cacheKey(sheet: string, jpeg: string) {
     'equipment/' + sheet + '/' + Array.from(new Uint8Array(bytes)).join('-')
   );
 }
-async function upload(
+// Creates a file in Drive and returns its ID.
+export async function createFile(
   token: string,
-  sheet: string,
-  key: string,
-  transient?: Photos,
+  metadata: object,
+  content: BlobPart,
+  type: string,
 ) {
-  const data = transient ? transient.get(key) : await readPhoto(key);
-  if (!validPhoto(data)) throw Error();
-  const cache = transient ? '' : await cacheKey(sheet, data);
-  const existing = transient ? undefined : await get<string>(cache);
-  if (existing && fileId.test(existing)) return existing;
   const boundary = 'klikeraj' + uid();
-  const jpeg = Uint8Array.from(atob(data.split(',')[1]), (x) =>
-    x.charCodeAt(0),
-  );
-  const metadata = JSON.stringify({
-    name: 'Klikeraj-' + key + '.jpg',
-    mimeType: 'image/jpeg',
-    parents: [sheet],
-  });
   const body = new Blob(
     [
       '--' +
         boundary +
         '\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n',
-      metadata,
-      '\r\n--' + boundary + '\r\nContent-Type: image/jpeg\r\n\r\n',
-      jpeg,
+      JSON.stringify(metadata),
+      '\r\n--' + boundary + '\r\nContent-Type: ' + type + '\r\n\r\n',
+      content,
       '\r\n--' + boundary + '--\r\n',
     ],
     {type: 'multipart/related; boundary=' + boundary},
@@ -67,6 +55,42 @@ async function upload(
     )
   ).json();
   if (typeof id !== 'string' || !fileId.test(id)) throw Error();
+  return id;
+}
+export async function createFolder(token: string) {
+  const created = await (
+    await request(token, drive.slice(0, -1) + '?fields=id', {
+      name: 'Klikeraj • Equipment photos',
+      mimeType: 'application/vnd.google-apps.folder',
+    })
+  ).json();
+  if (typeof created.id !== 'string' || !fileId.test(created.id)) throw Error();
+  return String(created.id);
+}
+export async function upload(
+  token: string,
+  sheet: string,
+  key: string,
+  transient?: Photos,
+) {
+  const data = transient ? transient.get(key) : await readPhoto(key);
+  if (!validPhoto(data)) throw Error();
+  const cache = transient ? '' : await cacheKey(sheet, data);
+  const existing = transient ? undefined : await get<string>(cache);
+  if (existing && fileId.test(existing)) return existing;
+  const jpeg = Uint8Array.from(atob(data.split(',')[1]), (x) =>
+    x.charCodeAt(0),
+  );
+  const id = await createFile(
+    token,
+    {
+      name: 'Klikeraj-' + key + '.jpg',
+      mimeType: 'image/jpeg',
+      parents: [sheet],
+    },
+    jpeg,
+    'image/jpeg',
+  );
   if (!transient) await set(cache, id);
   return id;
 }
@@ -183,17 +207,7 @@ export async function publish(
     throw Error('Owner only');
   let id = data.link?.id ?? destination?.id;
   let folder = data.link?.folder;
-  if (!folder) {
-    const created = await (
-      await request(token, drive.slice(0, -1) + '?fields=id', {
-        name: 'Klikeraj • Equipment photos',
-        mimeType: 'application/vnd.google-apps.folder',
-      })
-    ).json();
-    if (typeof created.id !== 'string' || !fileId.test(created.id))
-      throw Error();
-    folder = String(created.id);
-  }
+  folder ??= await createFolder(token);
   if (!id) {
     const result = await (
       await request(token, sheets, {
@@ -519,26 +533,19 @@ async function readTable(token: string, id: string, emptyFolder?: string) {
     throw Error('Layout');
   }
 }
-export async function pull(
+// Coworkers open photos in Drive, so only the owner's copy downloads them.
+export async function collect(
   token: string,
-  input: string,
+  data: Register,
+  folder: string,
   previous?: State,
-  teamFolder?: string,
+  team = false,
 ) {
-  const id = sheetId(input);
-  const before = await version(token, id);
-  const info = await workbook(token, id);
-  if (info.missing) throw Error('Layout');
-  const incoming = await readTable(token, id, info.folder);
-  if (previous) checkHistory(previous, incoming);
-  const {data, folder} = incoming;
-  if (!teamFolder) await requireOwner(token, {id, folder});
-  if (teamFolder && folder !== teamFolder) throw Error('Folder mismatch');
   const photos: Photos = new Map();
   const files: Record<string, string> = Object.create(null);
   for (const key of photoKeys(data)) {
     files[key] = key;
-    if (teamFolder) continue;
+    if (team) continue;
     if (previous?.link?.files[key] === key && validPhoto(await readPhoto(key)))
       continue;
     const file = await request(token, drive + key + '?alt=media');
@@ -554,6 +561,30 @@ export async function pull(
     photos.set(key, image);
     await set(await cacheKey(folder, image), key);
   }
+  return {photos, files};
+}
+export async function pull(
+  token: string,
+  input: string,
+  previous?: State,
+  teamFolder?: string,
+) {
+  const id = sheetId(input);
+  const before = await version(token, id);
+  const info = await workbook(token, id);
+  if (info.missing) throw Error('Layout');
+  const incoming = await readTable(token, id, info.folder);
+  if (previous) checkHistory(previous, incoming);
+  const {data, folder} = incoming;
+  if (!teamFolder) await requireOwner(token, {id, folder});
+  if (teamFolder && folder !== teamFolder) throw Error('Folder mismatch');
+  const {photos, files} = await collect(
+    token,
+    data,
+    folder,
+    previous,
+    !!teamFolder,
+  );
   if ((await version(token, id)) !== before) throw Error('Conflict');
   return {
     data,

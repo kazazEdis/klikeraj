@@ -2,6 +2,8 @@ import {isObject} from '../model';
 
 import type {Link} from './register';
 
+// The type of a shared inventory kept as a compressed file in Drive.
+export const packed = 'application/gzip';
 export const fileId = /^[\w-]{10,150}$/;
 export function sheetId(input: string) {
   const id =
@@ -14,8 +16,8 @@ export function sheetId(input: string) {
 }
 
 const drive = 'https://www.googleapis.com/drive/v3/files/';
-export type Resources = Pick<Link, 'id' | 'folder'>;
-type Resource = 'id' | 'folder';
+export type Resources = Pick<Link, 'id' | 'folder' | 'place'>;
+export type Resource = 'id' | 'folder';
 const resources: Resource[] = ['id', 'folder'];
 interface Member {
   email: string;
@@ -53,6 +55,7 @@ export async function inspectResource(
   token: string,
   id: string,
   kind: Resource,
+  place?: string,
 ) {
   const item = await api(
     token,
@@ -63,8 +66,11 @@ export async function inspectResource(
     !isObject(item) ||
     item.trashed !== false ||
     item.mimeType !==
-      'application/vnd.google-apps.' +
-        (kind === 'id' ? 'spreadsheet' : 'folder') ||
+      (kind === 'folder'
+        ? 'application/vnd.google-apps.folder'
+        : place
+          ? packed
+          : 'application/vnd.google-apps.spreadsheet') ||
     !isObject(item.capabilities)
   )
     throw Error('Unavailable');
@@ -80,7 +86,7 @@ export async function listAccess(
   let broad = false;
   for (const resource of resources) {
     const file = link[resource];
-    if (!(await inspectResource(token, file, resource)))
+    if (!(await inspectResource(token, file, resource, link.place)))
       throw Error('Owner only');
     let page = '';
     do {
@@ -197,17 +203,24 @@ export function inviteUrl(link: Resources, lang: string) {
     location.origin,
   );
   url.hash = 'team=' + sheetId(link.id) + '.' + sheetId(link.folder);
+  if (link.place) url.hash += '.' + link.place;
   return url.href;
 }
 export function teamLink(hash: string): Resources {
-  const match = /^#team=([\w-]{10,150})\.([\w-]{10,150})$/.exec(hash);
+  const match = /^#team=([\w-]{10,150})\.([\w-]{10,150})(?:\.(file))?$/.exec(
+    hash,
+  );
   if (!match || match[1] === match[2]) throw Error('Invalid invitation');
-  return {id: match[1], folder: match[2]};
+  return {
+    id: match[1],
+    folder: match[2],
+    ...(match[3] && {place: match[3]}),
+  };
 }
 
 export async function requireOwner(token: string, link: Resources) {
   const owned = await Promise.all(
-    resources.map((key) => inspectResource(token, link[key], key)),
+    resources.map((key) => inspectResource(token, link[key], key, link.place)),
   );
   if (!owned.every(Boolean)) throw Error('Owner only');
 }
