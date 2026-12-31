@@ -5,7 +5,7 @@ import {erase} from './file';
 import {reconcile} from './reconcile';
 import type {Version} from './history';
 import type {Link, State} from './register';
-import {storeOf} from './shared';
+import {missing, storeOf} from './shared';
 
 type Linked = State & {link: Link};
 // Until it passed its test with two real accounts, only an address with
@@ -116,22 +116,18 @@ export async function openAt(token: string, data: State, address: string) {
   const remote = await store.pull(token, id || address);
   const {photos} = remote;
   const {link} = data;
+  let state: State | undefined;
   if (link && data.dirty)
     try {
-      const state = rebase({...data, link: copied(data, link, remote)}, remote);
-      if (state) return {state, photos, loses: false};
+      state = rebase({...data, link: copied(data, link, remote)}, remote);
     } catch (e) {
       // The two do not share a history.
       if (!(e instanceof Error) || e.message !== 'Conflict') throw e;
     }
-  const found = new Set(remote.data.rows.map((row) => row.id));
-  return {
-    state: {...data, ...remote.data, link: remote.link, dirty: false},
-    photos,
-    loses: data.rows
-      ? data.rows.some((row) => !found.has(row.id))
-      : !!data.tools.length,
-  };
+  state ??= {...data, ...remote.data, link: remote.link, dirty: false};
+  // This also finds handoffs that reached only the place it left.
+  const loses = data.rows ? missing(data, state) : !!data.tools.length;
+  return {state, photos, loses};
 }
 // Shared files of this account, newest first. Klikeraj only sees its own.
 export async function sharedFiles(token: string) {

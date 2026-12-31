@@ -195,6 +195,17 @@ test('a second device follows a move and brings its pending changes', async () =
     (await openAt(token, {...alone, link: undefined}, addressOf(link))).loses,
   ).toBe(true);
 });
+test('a handoff that reached only the old place is not dropped quietly', async () => {
+  const phone = await move(token, own);
+  const {link} = await move(token, phone, 'file');
+  const late = await pending(phone, '1');
+  const laptop = {...late, link: await storeOf({}).publish(token, late)};
+  // Saving an item without a change marks the inventory as changed too.
+  for (const dirty of [true, false])
+    expect(
+      (await openAt(token, {...laptop, dirty}, addressOf(link))).loses,
+    ).toBe(true);
+});
 test('the owner can find a shared inventory again', async () => {
   const {link} = await move(token, own, 'file');
   expect((await sharedFiles(token)).map((x) => [x.id, x.shared])).toEqual([
