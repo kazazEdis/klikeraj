@@ -151,3 +151,33 @@ test('arrow keys on a counter icon change its place', () => {
   click('Undo');
   expect(names()).toEqual(['Tasks', 'Water', 'Reading']);
 });
+test('dropping a card moves it without pressing its button', () => {
+  render(<App />);
+  const cards = [...document.querySelectorAll<HTMLElement>('[data-sort]')];
+  cards.forEach((card, i) => {
+    card.getBoundingClientRect = () => {
+      const moved = /translate\((-?\d+)/.exec(card.style.transform)?.[1];
+      return new DOMRect(i * 100 + Number(moved ?? 0), 0, 90, 90);
+    };
+  });
+  document.elementFromPoint = () => null;
+  const on = screen.getByRole('button', {name: 'Tasks'});
+  const at = (type: string, clientX: number) =>
+    fireEvent(
+      on,
+      Object.assign(new MouseEvent(type, {bubbles: true, clientX}), {
+        pointerId: 1,
+        pointerType: 'mouse',
+      }),
+    );
+  at('pointerdown', 40);
+  at('pointermove', 110);
+  at('pointerup', 110);
+  fireEvent.click(on);
+  expect(active(stored()).items.map((c) => c.name)).toEqual([
+    'Water',
+    'Tasks',
+    'Reading',
+  ]);
+  expect(screen.queryByRole('dialog')).toBeNull();
+});

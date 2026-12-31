@@ -154,7 +154,7 @@ function Card({
       data-sort={c.id}
     >
       <div className="row top">
-        <Handle className="badge" name={name(c)} move={move}>
+        <Handle whole className="badge" name={name(c)} move={move}>
           <Icon name={c.icon} size={22} />
         </Handle>
         <button className="name" onClick={() => open('Edit counter', c)}>

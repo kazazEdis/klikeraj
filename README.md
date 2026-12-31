@@ -60,7 +60,7 @@ The production build generates a linked `index.md` for every sitemap page using 
 
 ## Reordering
 
-Drag a counter by its icon. Boards, ledgers, ledger fields and workflow steps have a dotted handle. The arrow keys move the focused handle. Entries stay in date order. The order of the ledger list is a preference of this browser and is not part of a backup.
+With a mouse, drag any part of a counter, ledger or board except the plus and minus buttons. On a touch screen, drag a counter by its icon and other rows by their dotted handle. Ledger fields and workflow steps always use the handle. The arrow keys move the focused handle. Entries stay in date order. The order of the ledger list is a preference of this browser and is not part of a backup.
 
 ## Ledgers
 
