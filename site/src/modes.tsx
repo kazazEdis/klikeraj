@@ -259,6 +259,7 @@ export function Instrument(
               {b.items.map((x) => (
                 <div key={x.id} data-sort={x.id} data-selected={x === c}>
                   <Handle
+                    whole
                     className="tile-handle"
                     name={name(x)}
                     move={move}

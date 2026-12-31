@@ -403,6 +403,15 @@ form {
   -webkit-user-select: none;
   -webkit-touch-callout: none;
 }
+[data-sort]:not(.field-box) {
+  user-select: none;
+  -webkit-user-select: none;
+}
+@media (hover: hover) and (pointer: fine) {
+  article[data-sort] {
+    cursor: grab;
+  }
+}
 .grip {
   color: var(--muted);
   flex: none;

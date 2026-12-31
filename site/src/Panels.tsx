@@ -362,7 +362,7 @@ export function Boards({b, data, edit, search, close}: PanelProps) {
             {data.boards.map((a) => (
               <div key={a.id} className="row board-row" data-sort={a.id}>
                 {data.boards.length > 1 && (
-                  <Handle name={name(a)} move={moveBoard} />
+                  <Handle whole name={name(a)} move={moveBoard} />
                 )}
                 <button disabled={a.archived} onClick={() => switchTo(a.id)}>
                   {a === b ? '✓ ' : ''}
@@ -494,7 +494,9 @@ export function Settings({data, edit}: PanelProps) {
         )}
       </p>
       <p>
-        {t('Drag a card icon to reorder. Hold a counting button to repeat.')}
+        {t(
+          'Drag a card to reorder. On a touch screen, drag its icon. Hold a counting button to repeat.',
+        )}
       </p>
       <p>
         {t(

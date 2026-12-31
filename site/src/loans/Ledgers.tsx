@@ -282,7 +282,7 @@ export default function Ledgers() {
               <b>{x.name}</b>
               <small>{x.type} →</small>
             </button>
-            {rows.length > 1 && <Handle name={x.name} move={move} />}
+            {rows.length > 1 && <Handle whole name={x.name} move={move} />}
           </div>
         ))}
       </div>
