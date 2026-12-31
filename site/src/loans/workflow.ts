@@ -68,6 +68,10 @@ export type Book = {
   guard?: string;
   // Restored ledgers get a new ID but keep the salt of their password.
   salt?: string;
+  // When the fields, steps or password were last saved. Sync keeps the newest.
+  designed?: number;
+  // Versions taken back with Undo, so another device cannot bring them back.
+  dropped?: string[];
 };
 export function field(name = '', kind: Kind = 'Text', required = false): Field {
   return {id: crypto.randomUUID(), name, kind, required, options: ''};

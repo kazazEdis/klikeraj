@@ -18,6 +18,7 @@ import {
   uid,
 } from './model';
 import {readCounters, writeCounters} from './records';
+import {driveOffered} from './sync/gate';
 import {Editor, Boards, History, Files, Settings} from './Panels';
 import './App.css';
 import Boundary from './Boundary';
@@ -34,6 +35,10 @@ import {
 } from './modes';
 
 const Loans = lazy(() => import('./loans/Ledgers'));
+// Counting must keep working when the login cannot load.
+const Account = lazy(() =>
+  import('./sync/Account').catch(() => ({default: () => null})),
+);
 const Equipment = lazy(() => import('./equipment/Equipment'));
 function load(): {raw?: string | null; data: Workspace; blocked?: boolean} {
   try {
@@ -560,6 +565,11 @@ export default function App() {
                   <span>{t('Export')}</span>
                 </button>
               </>
+            )}
+            {driveOffered && (
+              <Suspense fallback={null}>
+                <Account />
+              </Suspense>
             )}
             <LanguageSelect />
             <button
