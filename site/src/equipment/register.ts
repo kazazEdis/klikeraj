@@ -81,6 +81,8 @@ export interface Link {
   synced: string;
   count?: number;
   schema?: number;
+  // Where the inventory is kept. Empty for a Google Sheet.
+  place?: string;
 }
 export interface State extends Register {
   rows?: import('./history').Version[];
