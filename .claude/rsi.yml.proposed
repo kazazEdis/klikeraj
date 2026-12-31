@@ -1,0 +1,18 @@
+# BOOTSTRAP PROPOSAL ONLY
+# Before activation provide independent evidence, a fixed comparison harness
+# and owner confirmation. No held-out claims can be made from one bundle.
+target: [site/src/, site/index.html]
+kpis:
+  - {name: initialGzipBytes, command: "node scripts/metrics.mjs initialGzipBytes", higher_is_better: false}
+  - {name: memoryIntegrity, command: "node scripts/metrics.mjs memoryIntegrity", higher_is_better: true, must_not_worsen: true}
+  - {name: bilingualPairs, command: "node scripts/metrics.mjs bilingualPairs", higher_is_better: true, must_not_worsen: true}
+evidence:
+  source: "Production output and repository notes"
+  unit: "Route family, memory topic or whole shared bundle"
+  split: "Development only. Future independent families use SHA-256 of family ID modulo 20 with fold zero for development."
+  sources: [build/index.html, build/sitemap.xml, MEMORY/]
+  limits: "One bundle, four topics and sixteen paired routes cannot support independent gate folds. Coverage does not establish semantic quality."
+invariants: ["npm run verify"]
+gate: "Use fixed evaluators on clean builds. Reduce initial bytes on at least one gated source, regress on none, preserve every route and all guards on every source, and pass all invariants and independent review."
+budget: {max_rounds_per_run: 1, stop_at_5h_window_pct: 90, heavy_job_lock: none}
+rejected: ["Hosting user records or running an application backend", "Charging for features"]

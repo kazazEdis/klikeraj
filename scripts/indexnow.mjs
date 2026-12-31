@@ -17,7 +17,7 @@ const urlList = [...sitemap.matchAll(/<loc>(.*?)<\/loc>/g)]
     if (origin !== site) throw Error('Unexpected sitemap origin');
     const file =
       pathname === '/hr/' ? 'index.html' : pathname.slice(1) + 'index.html';
-    return changed.has(file);
+    return changed.has('site/' + file);
   });
 console.log(urlList);
 if (urlList.length && process.env.SUBMIT_INDEXNOW === 'true') {

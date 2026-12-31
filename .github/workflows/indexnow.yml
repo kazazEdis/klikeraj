@@ -2,7 +2,7 @@ name: Notify IndexNow
 on:
   push:
     branches: [main]
-    paths: ['**/index.html', 'index.html']
+    paths: ['site/**/index.html', 'site/index.html']
 permissions:
   contents: read
 jobs:

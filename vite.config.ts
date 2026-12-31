@@ -1,3 +1,4 @@
+import {resolve} from 'node:path';
 import {readFileSync} from 'node:fs';
 import type {PreviewServer, ViteDevServer} from 'vite';
 import react from '@vitejs/plugin-react';
@@ -26,6 +27,9 @@ function redirects(server: ViteDevServer | PreviewServer) {
 }
 
 export default defineConfig({
+  root: 'site',
+  publicDir: '../public',
+  envDir: '..',
   plugins: [
     react(),
     offline(),
@@ -37,8 +41,9 @@ export default defineConfig({
   ],
   server: {port: 3000},
   build: {
-    outDir: 'build',
-    rolldownOptions: {input: pages.map((path) => '.' + path + 'index.html')},
+    outDir: '../build',
+    emptyOutDir: true,
+    rolldownOptions: {input: pages.map((path) => resolve('site' + path + 'index.html'))},
   },
   test: {environment: 'jsdom', globals: true},
 });

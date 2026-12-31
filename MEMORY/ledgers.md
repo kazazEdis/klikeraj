@@ -1,0 +1,7 @@
+# Ledger types and storage
+
+Editable workflows, signed exchanges and inventory have separate persistence and trust models.
+
+Start at the [ledger picker](../site/src/loans/Ledgers.tsx). [Workflows](../site/src/loans/workflow.ts) use local versioned entries. Spreadsheet exports omit photos. A local manager password cannot enforce team access. [Signed exchanges](../site/src/loans/ledger.ts) bind steps to device keys. They do not prove identity or transfer money.
+
+The [inventory guide](../docs/inventory.md) covers Google integration and recovery. Preserve [inventory namespaces](../site/src/equipment/inventories.ts) and [version history](../site/src/equipment/history.ts). Test both legacy tracker URLs and the ledger picker when changing [navigation](../site/src/navigation.ts).

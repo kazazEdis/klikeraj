@@ -11,7 +11,11 @@
     "preview": "vite preview",
     "test": "vitest run",
     "check:seo": "node scripts/check-search.mjs",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "memory:index": "node scripts/memory.mjs",
+    "memory:check": "node scripts/memory.mjs --check && node --test scripts/memory.test.mjs",
+    "verify": "npm run memory:check && npm test && npm run build && npm run check:seo",
+    "metrics": "node scripts/metrics.mjs"
   },
   "dependencies": {
     "idb-keyval": "^6.3.0",

@@ -1,0 +1,4 @@
+# Project decisions
+
+- [0001 — Free for everyone, static frontend only](decisions/0001-free-frontend-only.md) is accepted.
+- **RSI setup is proposed.** Track all three [measurements](KPIS.md). Memory integrity and bilingual route pairing currently pass across the available set. Start with initial JavaScript weight because it has measurable room for improvement. Retain the other two as guards and revisit them as evidence grows. The owner selected all three equally. This ordering is a working proposal. No automatic promotion or merge policy is enabled.
