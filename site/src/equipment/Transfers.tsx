@@ -121,6 +121,7 @@ export function Files({data, run, commit}: Actions) {
               e.target.value = '';
               if (file)
                 run(async () => {
+                  if (data.link?.place) throw Error('Stop sharing');
                   const {data: restored, photos} = unpack(
                     JSON.parse(await file.text()),
                   );

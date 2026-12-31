@@ -96,6 +96,14 @@ export class SimulatedFile {
     }
     if (url.pathname.endsWith('/about'))
       return Response.json({user: {emailAddress: who}});
+    if (!id && method === 'GET')
+      return Response.json({
+        files: [...this.files]
+          .filter(([, x]) => x.owner === who && x.mimeType.endsWith('gzip'))
+          .map(([id, {name}]) => ({
+            ...{id, name, modifiedTime: '2027-01-02T08:00:00.000Z'},
+          })),
+      });
     const file = this.files.get(id);
     if (!file || !this.may(who, file)) return new Response(null, {status: 404});
 

@@ -231,14 +231,18 @@ test('an inventory in a sheet stays there until it is moved', async () => {
   });
 });
 
-test('another device learns that an inventory is shared through a file', async () => {
+test('another device learns where an inventory it already had is shared', async () => {
   await add(phone, '1');
-  await edit(phone, () => ({link: {...link, place: 'file'}}));
   await sync(phone);
   await sync(laptop);
-  expect((await readState())?.inventories?.['']).toMatchObject({
-    ...{link: '', sheet: 'file:' + link.id},
-  });
+  for (const place of [undefined, 'file' as const]) {
+    await edit(phone, () => ({link: {...link, place}}));
+    await sync(phone);
+    await sync(laptop);
+    expect((await readState())?.inventories?.['']).toMatchObject({
+      ...{link: '', sheet: (place ? 'file:' : '') + link.id},
+    });
+  }
 });
 
 test('damaged files and missing photos never replace the local copy', async () => {

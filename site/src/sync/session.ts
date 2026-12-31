@@ -171,6 +171,23 @@ export async function disconnect(clear: boolean) {
   });
   await reload();
 }
+// Everything from the other devices is here once this ends.
+export async function syncNow() {
+  if (!session.account) return;
+  const start = new Date().toISOString();
+  for (let i = 0; running && i < 300; i++)
+    await new Promise((resolve) => setTimeout(resolve, 200));
+  await run(session.account);
+  // Another tab may hold the sync, or it may have failed.
+  const state = await readState();
+  if (
+    session.error ||
+    session.unreadable.length ||
+    !state?.synced ||
+    state.synced < start
+  )
+    throw Error('Not synced');
+}
 export function schedule(delay: number) {
   if (!token) return;
   clearTimeout(timer);

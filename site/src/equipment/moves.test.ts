@@ -1,7 +1,8 @@
 import {beforeEach, expect, test, vi} from 'vitest';
 import {addressOf, fileAt, invite, revoke} from './access';
+import {erase} from './file';
 import {upgrade, project} from './history';
-import {catchUp, move, openFile, stopSharing} from './moves';
+import {catchUp, move, openAt, sharedFiles, stopSharing} from './moves';
 import {
   empty,
   handoff,
@@ -16,7 +17,8 @@ import {SimulatedFile} from './simulatedFile';
 
 vi.mock('idb-keyval', () => ({
   createStore: () => async () => undefined,
-  get: async () => undefined,
+  get: async (key: string) =>
+    key.includes('p1') ? 'data:image/jpeg;base64,/9j/AAAA' : undefined,
   set: async () => undefined,
 }));
 let sheet: SimulatedSheet;
@@ -36,6 +38,17 @@ beforeEach(() => {
   const tools = parseTools('Tag,Model,Serial\n1,Drill,a\n2,Saw,b');
   own = {...empty, ...project(upgrade({...empty, tools})), dirty: true};
 });
+// The stand-in FileReader of the tests cannot read the downloaded photos.
+vi.stubGlobal(
+  'FileReader',
+  class {
+    result = 'data:image/jpeg;base64,/9j/AAAA';
+    onload = () => {};
+    readAsDataURL() {
+      queueMicrotask(() => this.onload());
+    }
+  },
+);
 const token = 'owner';
 const guest = 'ana@example.com';
 let clock = Date.parse('2027-01-02T08:00:00Z');
@@ -63,7 +76,12 @@ async function read(link: Link) {
 const pending = async (state: State, tag: string) => {
   const next = lend(state, tag, 'Ivo');
   const {evolve} = await import('./history');
-  return {...next, ...project(evolve(state, next)), link: state.link!};
+  return {
+    ...next,
+    ...project(evolve(state, next)),
+    link: state.link!,
+    dirty: true,
+  };
 };
 
 test('an inventory moves to a file, to a sheet and back with its history', async () => {
@@ -76,8 +94,11 @@ test('an inventory moves to a file, to a sheet and back with its history', async
   expect(await read(second.link!)).toEqual(['1:Ivo']);
   const third = await move(token, second, 'file');
   expect(await read(third.link!)).toEqual(['1:Ivo']);
-  const {data} = await openFile(token, third.link!.id);
-  expect(data.rows.map((x) => x.id)).toEqual(lent.rows!.map((x) => x.id));
+  const {state} = await openAt(token, empty, addressOf(third.link));
+  expect(
+    (await openAt(token, {...empty, rows: []}, addressOf(third.link))).loses,
+  ).toBe(false);
+  expect(state.rows!.map((x) => x.id)).toEqual(lent.rows!.map((x) => x.id));
 });
 test('nothing moves while coworkers can still save in the old place', async () => {
   const shared = await move(token, own, 'file');
@@ -95,15 +116,23 @@ test('nothing moves while coworkers can still save in the old place', async () =
 test('an unseen handoff in the old place stops the move and leaves no file', async () => {
   const inSheet = await move(token, own);
   const before = file.files.size;
+  // Google also counts changes that add no handoff.
   sheet.version++;
-  await expect(move(token, inSheet, 'file')).rejects.toThrow('Conflict');
-  // It can also arrive while the new file is being made.
+  const moved = await move(token, inSheet, 'file');
+  await erase(token, moved.link!.id);
+  await erase(token, moved.link!.folder);
   sheet.version--;
+  // A handoff can also arrive while the new file is being made.
   const plain = globalThis.fetch;
-  vi.stubGlobal('fetch', (url: string, options?: RequestInit) => {
-    if (options?.method === 'PUT') sheet.version++;
+  let late = true;
+  vi.stubGlobal('fetch', async (url: string, options?: RequestInit) => {
+    if (late && options?.method === 'PUT') {
+      late = false;
+      await storeOf({}).publish(token, await pending(inSheet, '1'));
+    }
     return plain(url, options);
   });
+  await expect(move(token, inSheet, 'file')).rejects.toThrow('Conflict');
   await expect(move(token, inSheet, 'file')).rejects.toThrow('Conflict');
   expect(file.files.size).toBe(before);
 });
@@ -123,6 +152,46 @@ test('the owner keeps pending changes when a coworker was faster', async () => {
   expect(again.state.dirty).toBe(false);
   expect(again.state.rows).toHaveLength(4);
 });
+test('an answer lost before the next change is no conflict', async () => {
+  const shared = await move(token, own, 'file');
+  const one = await pending(shared, '1');
+  await storeOf(shared.link!).publish(token, one);
+  const two = await pending(one, '2');
+  const {state} = (await catchUp(token, two))!;
+  await storeOf(shared.link!).publish(token, state);
+  expect(await read(shared.link!)).toEqual(['1:Ivo', '2:Ivo']);
+});
+test('a second device follows a move and brings its pending changes', async () => {
+  const time = '2027-01-01T08:00:00.000Z';
+  const check = {time, condition: 'Good' as const, note: '', photo: 'p1'};
+  const register = handoff(own, own.tools[0], 'Eva', check, false);
+  const {evolve} = await import('./history');
+  const lent = {...own, ...project(evolve(own, {...own, ...register}))};
+  const phone = await move(token, lent);
+  const laptop = await pending(phone, '2');
+  const link = (await move(token, phone, 'file')).link!;
+  const found = await openAt(token, laptop, addressOf(link));
+  expect(found.loses).toBe(false);
+  expect(found.state.dirty).toBe(true);
+  await storeOf(link).publish(token, found.state);
+  expect(await read(link)).toEqual(['1:Eva', '2:Ivo']);
+  // Without a common place it can only replace them, and must say so.
+  const apart = await openAt(
+    token,
+    {...laptop, link: undefined},
+    addressOf(link),
+  );
+  expect(apart.loses).toBe(false);
+  const alone = await pending(phone, '2');
+  expect(
+    (await openAt(token, {...alone, link: undefined}, addressOf(link))).loses,
+  ).toBe(true);
+});
+test('the owner can find a shared inventory again', async () => {
+  const {link} = await move(token, own, 'file');
+  expect((await sharedFiles(token)).map((x) => x.id)).toEqual([link!.id]);
+  expect(await sharedFiles(guest)).toEqual([]);
+});
 test('the owner decides when both changed the same item', async () => {
   const shared = await move(token, own, 'file');
   await invite(token, shared.link!, guest);
@@ -130,6 +199,9 @@ test('the owner decides when both changed the same item', async () => {
   await coworker(shared.link!, '1');
   expect(await catchUp(token, mine)).toBeUndefined();
   expect(await read(shared.link!)).toEqual(['1:Ana']);
+  const latest = await openAt(token, mine, addressOf(shared.link));
+  expect(latest.loses).toBe(true);
+  expect(holders(latest.state)).toEqual(['1:Ana']);
 });
 test('sheets keep the address that older versions know', () => {
   expect(addressOf()).toBe('');

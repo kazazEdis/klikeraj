@@ -871,7 +871,6 @@
   "Stop sharing": "Prestani dijeliti",
   "It then syncs with your own devices through your Drive folder.": "Nakon toga se sinkronizira s tvojim uređajima putem tvoje mape na disku.",
   "Remove employee access in Share first. Coworkers could otherwise keep saving in the old place. Invite them again after the move.": "Prvo ukloni pristup zaposlenicima u izborniku Podijeli. Inače bi mogli nastaviti spremati na staro mjesto. Nakon premještanja ih ponovno pozovi.",
-  "A coworker changed the same item. Check the latest status, and merge or back up your changes.": "Suradnik je promijenio isti predmet. Provjeri zadnje stanje te spoji ili sigurnosno kopiraj svoje promjene.",
   "Cannot read the shared inventory file. Nothing was replaced.": "Datoteka zajedničkog inventara ne može se pročitati. Ništa nije zamijenjeno.",
   "Google denied access. Check the account you logged in with.": "Google je odbio pristup. Provjeri račun kojim je izvršena prijava.",
   "The shared file is not available. Check the account you logged in with.": "Zajednička datoteka nije dostupna. Provjeri račun kojim je izvršena prijava.",
@@ -879,5 +878,16 @@
   "On another device you stopped sharing this inventory. Stop sharing it here too, or this browser will keep using the shared file.": "Na drugom uređaju ovaj se inventar više ne dijeli. Prestani i ovdje ili će ovaj preglednik i dalje koristiti zajedničku datoteku.",
   "Sign in as the owner of the shared file and the photo folder.": "Prijavi se kao vlasnik zajedničke datoteke i mape s fotografijama.",
   "Only share with trusted staff. Editors can change the whole shared file and the photo folder in Drive, including names, photos and signatures.": "Dijeli samo s pouzdanim osobljem. Urednici na disku mogu promijeniti cijelu zajedničku datoteku i mapu s fotografijama, uključujući imena, fotografije i potpise.",
-  "Shared file": "Zajednička datoteka"
+  "Shared file": "Zajednička datoteka",
+  "A coworker changed the same item. Open Google Drive here and load the latest shared inventory. Your copy downloads first.": "Suradnik je promijenio isti predmet. Otvori ovdje Google disk i učitaj zadnji zajednički inventar. Prvo se preuzima tvoja kopija.",
+  "The shared inventory changed. Choose Refresh and try again.": "Zajednički inventar se promijenio. Odaberi Osvježi i pokušaj ponovno.",
+  "Could not get the latest changes from your other devices. Check your connection and try again.": "Zadnje promjene s tvojih drugih uređaja nisu dohvaćene. Provjeri vezu i pokušaj ponovno.",
+  "Newer changes arrived from your other device. Check them and try again.": "Stigle su novije promjene s tvojeg drugog uređaja. Provjeri ih i pokušaj ponovno.",
+  "Changes saved only in this browser are not in the shared inventory. Replace them? A backup will download first.": "Promjene spremljene samo u ovom pregledniku nisu u zajedničkom inventaru. Zamijeniti ih? Prvo se preuzima sigurnosna kopija.",
+  "Open an inventory I already share": "Otvori inventar koji već dijelim",
+  "No shared inventory was found in this Google account.": "Na ovom Google računu nema zajedničkog inventara.",
+  "Last changed": "Zadnja promjena",
+  "Unlink this device only if the shared file is gone. Coworkers with access could still save there. The items stay in this browser. Continue?": "Odspoji ovaj uređaj samo ako zajednička datoteka više ne postoji. Suradnici s pristupom i dalje bi mogli spremati u nju. Predmeti ostaju u ovom pregledniku. Nastaviti?",
+  "Load the latest shared inventory": "Učitaj zadnji zajednički inventar",
+  "Choose Stop sharing under Google Drive first. Then restore the backup.": "Prvo odaberi Prestani dijeliti pod Google disk. Zatim vrati sigurnosnu kopiju."
 }

@@ -1,0 +1,52 @@
+import {createRoot} from 'react-dom/client';
+import {act} from 'react';
+import {expect, test, vi} from 'vitest';
+import type {KnownInventory} from '../sync/inventories';
+import {movedTo} from './DrivePanels';
+import {empty, type State} from './register';
+import {SharedFile} from './SharedFile';
+
+const link = {
+  ...{id: 'shared-0000001', folder: 'folder-0000001', files: {}},
+  ...{version: '1', synced: '2027-01-02T08:00:00.000Z', place: 'file'},
+};
+const known = (sheet: string, was: string) =>
+  ({sheet, link: was, placed: 2}) as KnownInventory;
+async function buttons(data: State, moved?: string) {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  const host = document.createElement('div');
+  const root = createRoot(host);
+  await act(async () =>
+    root.render(
+      <SharedFile
+        {...{data, moved, token: 'owner', drive: true}}
+        run={() => {}}
+        commit={async () => {}}
+        setToken={() => {}}
+        hint={() => ({resume: true, account: undefined})}
+      />,
+    ),
+  );
+  const found = [...host.querySelectorAll('button')].map((x) => x.textContent);
+  await act(async () => root.unmount());
+  return found;
+}
+
+test('a device only follows a move made on another one', async () => {
+  const here = 'file:' + link.id;
+  expect(movedTo(here, known(here, here))).toBeUndefined();
+  expect(movedTo(here, known('sheet-00000001', here))).toBe('sheet-00000001');
+  // This browser moved it itself. The sync has not recorded that yet.
+  expect(movedTo(here, known('', ''))).toBeUndefined();
+  const data = {...empty, link};
+  expect(await buttons(data, 'sheet-00000001')).toEqual([
+    'Load from Google Sheets',
+  ]);
+  expect(await buttons(empty, here)).toEqual(['Open the shared inventory']);
+  // Moved to the owner's own Drive.
+  expect(await buttons(data, '')).toEqual([
+    'Stop sharing',
+    'End Google session',
+  ]);
+  expect(await buttons(data)).toContain('Move to a Google Sheet');
+});

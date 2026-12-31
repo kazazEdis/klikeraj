@@ -267,7 +267,8 @@ export async function syncInventories(drive: Drive) {
           });
         }
         const [main, ...extra] = files;
-        const body = {format, id, name, sheet, placed, ...merged, photos};
+        const {rows, shared} = merged;
+        const body = {format, id, name, sheet, placed, rows, shared, photos};
         const {sum} = await drive.upload({
           old: main,
           name:

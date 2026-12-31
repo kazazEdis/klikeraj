@@ -1,6 +1,9 @@
-import {listAccess, type Resources} from './access';
+import {request} from '../google';
+import {isObject} from '../model';
+import {fileAt, listAccess, packed, type Resources} from './access';
 import {erase} from './file';
 import {reconcile} from './reconcile';
+import type {Version} from './history';
 import type {Link, State} from './register';
 import {storeOf} from './shared';
 
@@ -19,13 +22,26 @@ async function alone(token: string, link: Resources) {
 async function leaving(token: string, data: State) {
   const {link} = data;
   if (!link) return async () => {};
-  const check = async () => {
-    if ((await storeOf(link).version(token, link.id)) !== link.version)
+  const store = storeOf(link);
+  await alone(token, link);
+  let {version} = link;
+  if ((await store.version(token, link.id)) !== version) {
+    // Google also counts changes that are not handoffs, such as a removed
+    // coworker. Histories only grow, so the same length means nothing is new.
+    const now = await store.pull(token, link.id, data.dirty ? undefined : data);
+    if (now.link.count !== link.count) throw Error('Conflict');
+    ({version} = now.link);
+  }
+  return async () => {
+    if ((await store.version(token, link.id)) !== version)
       throw Error('Conflict');
   };
-  await alone(token, link);
-  await check();
-  return check;
+}
+// Removes a new file that nobody knows yet. A new sheet is left for its owner.
+export async function discard(token: string, link?: Link) {
+  if (link?.place)
+    for (const id of [link.id, link.folder])
+      await erase(token, id).catch(() => {});
 }
 // Copies the inventory to a new place. The old one stays as it is. The result
 // still has to be saved in this browser.
@@ -42,10 +58,7 @@ export async function move(
   try {
     await unchanged();
   } catch (e) {
-    // Nobody knows the new file yet. A new sheet is left for its owner.
-    if (place)
-      for (const id of [link.id, link.folder])
-        await erase(token, id).catch(() => {});
+    await discard(token, link);
     throw e;
   }
   return {...data, link, dirty: false};
@@ -55,22 +68,80 @@ export async function stopSharing(token: string, data: State): Promise<State> {
   await leaving(token, data);
   return {...data, link: undefined, dirty: true};
 }
-export async function openFile(token: string, id: string) {
-  return storeOf({place: 'file'}).pull(token, id);
-}
 
+type Remote = Awaited<ReturnType<ReturnType<typeof storeOf>['pull']>>;
+// Puts the pending changes on top of the newest inventory. Returns nothing
+// when both changed the same item.
+function rebase(data: Linked, remote: Remote): State | undefined {
+  const {link} = data;
+  const edits = (data.rows ?? []).slice(link.count);
+  const found = new Set(remote.data.rows.map((row) => row.id));
+  // An earlier save may have arrived although its answer did not.
+  const open = edits.findIndex((row) => !found.has(row.id));
+  if (open < 0)
+    return {...data, ...remote.data, link: remote.link, dirty: false};
+  const count = (link.count ?? 0) + open;
+  return reconcile({...data, link: {...link, count}}, remote).merged;
+}
 // Brings the owner's pending changes onto the newest shared inventory.
-// Returns nothing when both changed the same item.
 export async function catchUp(token: string, data: Linked) {
   const remote = await storeOf(data.link).pull(token, data.link.id);
-  const edits = (data.rows ?? []).slice(data.link.count);
+  const state = rebase(data, remote);
+  return state && {state, photos: remote.photos};
+}
+// A move copies the history, but to another folder with new photo files.
+function copied(data: State, link: Link, remote: Remote): Link {
+  const files = {...link.files};
+  const now = new Map(remote.data.rows.map((row) => [row.id, row]));
+  const images = (row?: Version) =>
+    row ? [row.cover, row.photo, row.signature, ...(row.extra ?? [])] : [];
+  for (const row of data.rows ?? []) {
+    const other = images(now.get(row.id));
+    images(row).forEach((key, i) => {
+      const file = other[i];
+      if (key && file) files[key] = file;
+    });
+  }
+  return {...link, folder: remote.link.folder, files};
+}
+// Opens the inventory at an address. Tells when changes made in this browser
+// are not in it and cannot be added.
+export async function openAt(token: string, data: State, address: string) {
+  const id = fileAt(address);
+  const store = storeOf(id ? {place: 'file'} : {});
+  const remote = await store.pull(token, id || address);
+  const {photos} = remote;
+  const {link} = data;
+  if (link && data.dirty)
+    try {
+      const state = rebase({...data, link: copied(data, link, remote)}, remote);
+      if (state) return {state, photos, loses: false};
+    } catch (e) {
+      // The two do not share a history.
+      if (!(e instanceof Error) || e.message !== 'Conflict') throw e;
+    }
   const found = new Set(remote.data.rows.map((row) => row.id));
-  // An earlier save arrived although its answer did not.
-  if (edits.length && edits.every((row) => found.has(row.id)))
-    return {
-      state: {...data, ...remote.data, link: remote.link, dirty: false},
-      photos: remote.photos,
-    };
-  const {merged} = reconcile(data, remote);
-  return merged && {state: merged, photos: remote.photos};
+  return {
+    state: {...data, ...remote.data, link: remote.link, dirty: false},
+    photos,
+    loses: data.rows
+      ? data.rows.some((row) => !found.has(row.id))
+      : !!data.tools.length,
+  };
+}
+// Shared files of this account, newest first. Klikeraj only sees its own.
+export async function sharedFiles(token: string) {
+  const query = new URLSearchParams({
+    q: `mimeType='${packed}' and 'me' in owners and trashed=false`,
+    fields: 'files(id,name,modifiedTime)',
+    orderBy: 'modifiedTime desc',
+    pageSize: '100',
+  });
+  const found: unknown = await (
+    await request(token, 'https://www.googleapis.com/drive/v3/files?' + query)
+  ).json();
+  if (!isObject(found) || !Array.isArray(found.files)) throw Error('Response');
+  return (found.files as {id: string; name: string; modifiedTime: string}[])
+    .filter((x) => !x.name.includes('save check'))
+    .map(({id, modifiedTime}) => ({id, modifiedTime}));
 }

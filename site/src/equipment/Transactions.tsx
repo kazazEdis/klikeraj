@@ -24,7 +24,12 @@ import {compress, type Photos} from './storage';
 export interface Actions {
   data: State;
   commit: (next: State, photos?: Photos) => Promise<void>;
-  run: (action: () => Promise<void>, failure?: string) => void;
+  // `texts` explains errors that mean something else than usual here.
+  run: (
+    action: () => Promise<void>,
+    failure?: string,
+    texts?: Record<string, string>,
+  ) => void;
 }
 export function ToolForm({tool, data, commit, run}: Actions & {tool?: Tool}) {
   const {t} = useLocale();
