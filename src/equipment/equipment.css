@@ -721,3 +721,32 @@
     padding: 24px 16px;
   }
 }
+.model-review {
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-inline-start: 4px solid var(--accent);
+  border-radius: 12px;
+  background: var(--bg);
+  overflow-wrap: anywhere;
+}
+.model-review,
+.model-review > div {
+  display: grid;
+  min-width: 0;
+  gap: 8px;
+}
+.model-review > div {
+  border-top: 1px solid var(--line);
+  padding-block-start: 10px;
+}
+.model-options {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.model-options button {
+  min-height: 44px;
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}

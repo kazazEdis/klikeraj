@@ -1,7 +1,9 @@
+import {ModelReview, useModelOptions} from './ModelReview';
+import {reviewModels} from './models';
 import {draftItems} from './ItemList';
 import {Photo, Signature, TeamMode} from './Media';
 import {people} from './directory';
-import {useContext, useEffect, useState} from 'react';
+import {useContext, useEffect, useMemo, useState} from 'react';
 import {useLocale} from '../locale';
 import Icon from '../Icon';
 import {identity} from './google';
@@ -26,6 +28,12 @@ export interface Actions {
 export function ToolForm({tool, data, commit, run}: Actions & {tool?: Tool}) {
   const {t} = useLocale();
   const [error, setError] = useState('');
+  const [model, setModel] = useState(tool?.model ?? '');
+  const {id, options} = useModelOptions(data.tools);
+  const review = useMemo(
+    () => reviewModels(data.tools, [{model}]),
+    [data.tools, model],
+  );
   const out = tool && openLoans(data).has(tool.tag);
   return (
     <form
@@ -35,7 +43,7 @@ export function ToolForm({tool, data, commit, run}: Actions & {tool?: Tool}) {
         const text = (key: string) => String(form.get(key) ?? '').trim();
         const next = {
           tag: tool?.tag ?? text('tag'),
-          model: text('model'),
+          model: tool && model === tool.model ? model : review.names[0],
           serial: text('serial'),
           hold: form.has('hold') || !!text('reason'),
           reason:
@@ -81,9 +89,21 @@ export function ToolForm({tool, data, commit, run}: Actions & {tool?: Tool}) {
           placeholder={t('Travel tripod')}
           required
           maxLength={100}
-          defaultValue={tool?.model}
+          list={id}
+          autoComplete="off"
+          value={model}
+          onChange={(event) => setModel(event.target.value)}
         />
       </label>
+      {options}
+      <ModelReview added={review.added} replace={(_, name) => setModel(name)} />
+      {review.names[0] !== model &&
+        model !== tool?.model &&
+        review.names[0] && (
+          <small>
+            {t('Saved spelling')} · {review.names[0]}
+          </small>
+        )}
       <label>
         {t('Serial number')}
         <input

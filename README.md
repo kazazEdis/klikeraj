@@ -32,7 +32,13 @@ Use Export to download all boards as JSON before switching devices or clearing b
 
 The canonical routes are `/inventory-tracker/` and `/hr/inventory-tracker/`. Cloudflare Pages uses `public/_redirects` to permanently redirect old equipment links. Keep the legacy QR prefix in the scanner for printed labels.
 
-Open **Equipment** from the mode selector, use the shortcut on Inventory or visit `/inventory-tracker/`. One independent register per browser origin lives in IndexedDB. Counter exports and read-only snapshots exclude the register. A tag identifies an individual tool even if several have the same model. Add tools individually or import a UTF-8 CSV with a header and three columns.
+Open **Inventory tracker** from the mode selector or visit `/inventory-tracker/`. One independent register per browser origin lives in IndexedDB. Counter exports and read-only snapshots exclude the register.
+
+A tag identifies an individual item. Several items can share one model. Single entry, list review and CSV imports reuse the first registered spelling for names that differ only by case, Unicode composition or spacing. For similar names, select a suggestion or confirm **Keep as a separate model**. Selecting a suggestion in a batch updates every copy of that spelling in the batch. Existing records and historical versions stay unchanged.
+
+**Import & export → Model summary** provides a current snapshot by normalized model name. Available, checked out and on hold add up to the number of items. A spelling variant count above one indicates inconsistent existing labels. The model key is derived from the name and changes on rename. Use the tag for item history and the version ID for individual SCD2 records.
+
+For CSV imports, use UTF-8 with a header and three columns.
 
 ```csv
 Tag,Model,Serial

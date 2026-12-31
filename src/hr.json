@@ -476,5 +476,11 @@
   "Review items": "Pregledaj predmete",
   "Copy to Spreadsheet": "Kopiraj u tablicu",
   "Copied to clipboard. Select a cell in Excel or Google Sheets and paste with Ctrl+V (⌘V on Mac).": "Kopirano u međuspremnik. Odaberi ćeliju u Excelu ili Google tablicama i zalijepi pomoću Ctrl+V (⌘V na Macu).",
-  "Automatic copy was blocked. Copy the selected text, then paste it into your spreadsheet.": "Automatsko kopiranje je blokirano. Kopiraj označeni tekst i zalijepi ga u tablicu."
+  "Automatic copy was blocked. Copy the selected text, then paste it into your spreadsheet.": "Automatsko kopiranje je blokirano. Kopiraj označeni tekst i zalijepi ga u tablicu.",
+  "New models": "Novi modeli",
+  "Check the spelling before saving. Items of the same model can share a name.": "Provjeri naziv prije spremanja. Predmeti istog modela mogu imati isti naziv.",
+  "Use an existing or earlier model instead?": "Želiš li upotrijebiti ranije uneseni model?",
+  "Keep as a separate model": "Zadrži kao zaseban model",
+  "Saved spelling": "Naziv koji će se spremiti",
+  "Model summary": "Pregled po modelima"
 }

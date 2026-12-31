@@ -1,4 +1,6 @@
-import {useState} from 'react';
+import {ModelReview, useModelOptions} from './ModelReview';
+import {reviewModels, modelKey} from './models';
+import {useMemo, useState} from 'react';
 import {useLocale} from '../locale';
 import type {Tool} from './register';
 import type {Actions} from './Transactions';
@@ -20,6 +22,11 @@ export function ItemList({data, commit, run}: Actions) {
   const [names, setNames] = useState('');
   const [site, setSite] = useState('');
   const [rows, setRows] = useState<Tool[]>([]);
+  const {id, options} = useModelOptions(data.tools);
+  const models = useMemo(
+    () => reviewModels(data.tools, rows),
+    [data.tools, rows],
+  );
   const lines = names
     .split(/\r?\n/)
     .map((line) => line.trim())
@@ -48,10 +55,10 @@ export function ItemList({data, commit, run}: Actions) {
           return;
         }
         if (invalid) return;
-        const items = rows.map((row) => ({
+        const items = rows.map((row, i) => ({
           ...row,
           tag: row.tag.trim(),
-          model: row.model.trim(),
+          model: models.names[i],
           serial: row.serial.trim(),
           site: site.trim(),
         }));
@@ -91,6 +98,7 @@ export function ItemList({data, commit, run}: Actions) {
           )}
         </small>
       )}
+      {options}
       {rows.map((row, i) => (
         <div
           className="draft-item"
@@ -108,6 +116,7 @@ export function ItemList({data, commit, run}: Actions) {
                 }[field],
               )}
               <input
+                list={field === 'model' ? id : undefined}
                 required={field !== 'serial'}
                 maxLength={field === 'tag' ? 40 : 100}
                 value={row[field]}
@@ -127,6 +136,11 @@ export function ItemList({data, commit, run}: Actions) {
               />
             </label>
           ))}
+          {models.names[i] && models.names[i] !== row.model && (
+            <small>
+              {t('Saved spelling')} · {models.names[i]}
+            </small>
+          )}
           {duplicate[i] && (
             <small role="alert">{t('This tag is already in use.')}</small>
           )}
@@ -156,6 +170,18 @@ export function ItemList({data, commit, run}: Actions) {
           {t('Add another row')}
         </button>
       )}
+      <ModelReview
+        added={models.added}
+        replace={(from, to) =>
+          setRows(
+            rows.map((row) =>
+              modelKey(row.model) === modelKey(from)
+                ? {...row, model: to}
+                : row,
+            ),
+          )
+        }
+      />
       <button className="primary" disabled={review ? invalid : !lines.length}>
         {t(review ? 'Save items' : 'Review items')} (
         {review ? rows.length : lines.length})

@@ -1,7 +1,9 @@
+import {ModelReview} from './ModelReview';
+import {reviewModels, modelKey, modelSummary} from './models';
 import {selectResource, pickerEnabled} from './picker';
 import {rotation, toggleRotation} from './safety';
 import {Recovery, Merge} from './Recovery';
-import {useEffect, useState} from 'react';
+import {useEffect, useMemo, useState} from 'react';
 import {useLocale} from '../locale';
 import {TableExport} from '../TableExport';
 import {parseTools, rowsFor, validateRegister, type Tool} from './register';
@@ -22,6 +24,10 @@ import type {Actions} from './Transactions';
 export function Files({data, run, commit}: Actions) {
   const {t} = useLocale();
   const [preview, set] = useState<Tool[]>([]);
+  const models = useMemo(
+    () => reviewModels(data.tools, preview),
+    [data.tools, preview],
+  );
   const rows = rowsFor(data, (key) =>
     data.link?.files[key]
       ? 'https://drive.google.com/file/d/' + data.link.files[key] + '/view'
@@ -50,29 +56,41 @@ export function Files({data, run, commit}: Actions) {
         />
       </label>
       {!!preview.length && (
-        <>
+        <form
+          onSubmit={(event) => {
+            event.preventDefault();
+            const items = preview.map((item, i) => ({
+              ...item,
+              model: models.names[i],
+            }));
+            run(() =>
+              commit({...data, dirty: true, tools: [...data.tools, ...items]}),
+            );
+          }}
+        >
           <div className="import-list">
-            {preview.map((x) => (
+            {preview.map((x, i) => (
               <p key={x.tag}>
-                #{x.tag} · {x.model} · {x.serial}
+                #{x.tag} · {models.names[i]} · {x.serial}
               </p>
             ))}
           </div>
-          <button
-            className="primary"
-            onClick={() =>
-              run(() =>
-                commit({
-                  ...data,
-                  dirty: true,
-                  tools: [...data.tools, ...preview],
-                }),
+          <ModelReview
+            added={models.added}
+            replace={(from, to) =>
+              set(
+                preview.map((item) =>
+                  modelKey(item.model) === modelKey(from)
+                    ? {...item, model: to}
+                    : item,
+                ),
               )
             }
-          >
+          />
+          <button className="primary">
             {t('Import items')} ({preview.length})
           </button>
-        </>
+        </form>
       )}
       <h3>{t('Export')}</h3>
       <Recovery {...{data, run, commit}} />
@@ -82,6 +100,11 @@ export function Files({data, run, commit}: Actions) {
           file="handoffs.csv"
           title="Handoff history"
           rows={rows[1]}
+        />
+        <TableExport
+          file="models.csv"
+          title="Model summary"
+          rows={modelSummary(data)}
         />
         <button onClick={() => run(() => backup(data))}>
           {t('Back up register with photos')}
