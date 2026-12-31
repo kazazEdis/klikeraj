@@ -181,7 +181,7 @@ async function workbook(token: string, id: string) {
     sheets +
       '/' +
       id +
-      '?fields=sheets(properties(sheetId,title,gridProperties(rowCount))),namedRanges(namedRangeId,name,range),developerMetadata(metadataKey,metadataValue)',
+      '?fields=sheets(properties(sheetId,title,gridProperties(rowCount,columnCount))),namedRanges(namedRangeId,name,range),developerMetadata(metadataKey,metadataValue)',
   );
   const metadata: unknown = await response.json();
   if (!isObject(metadata) || !Array.isArray(metadata.sheets)) throw Error();
@@ -205,6 +205,7 @@ async function workbook(token: string, id: string) {
       missing: true,
       tabId,
       capacity: 1000,
+      width: 26,
       head: undefined,
       folder: undefined,
     };
@@ -220,6 +221,7 @@ async function workbook(token: string, id: string) {
     missing: false,
     tabId: tab.sheetId,
     capacity: tab.gridProperties.rowCount,
+    width: Number(tab.gridProperties.columnCount ?? 26),
     head: named,
     folder,
   };
@@ -276,8 +278,17 @@ export async function publish(
     id = String(result.spreadsheetId);
   }
   if (data.link) await checkVersion(token, data.link);
-  const {capacity, head, tabId, missing} = await workbook(token, id);
+  const {capacity, width, head, tabId, missing} = await workbook(token, id);
   if (missing !== !!destination) throw Error('Layout');
+  const upgrading = data.link && data.link.schema !== columns.length;
+  if (upgrading && data.link) {
+    const baseline = await readTable(token, id, folder);
+    if (
+      baseline.data.rows.length !== data.link.count ||
+      baseline.folder !== folder
+    )
+      throw Error('Conflict');
+  }
   const files: Record<string, string> = Object.create(null);
   for (const key of photoKeys(data)) {
     files[key] =
@@ -293,10 +304,18 @@ export async function publish(
     files,
     capacity,
     data.link?.count,
-    !head,
+    !head || !!upgrading,
     tabId,
   );
   if (!requests.length && data.link) return data.link;
+  if (width < columns.length)
+    requests.unshift({
+      appendDimension: {
+        sheetId: tabId,
+        dimension: 'COLUMNS',
+        length: columns.length - width,
+      },
+    });
   if (destination) {
     if ((await version(token, id)) !== destination.version)
       throw Error('Conflict');
@@ -352,6 +371,7 @@ export async function publish(
     version: written,
     synced: new Date().toISOString(),
     count: history.length,
+    schema: columns.length,
   };
 }
 
@@ -436,7 +456,7 @@ export function parseSheet(raw: unknown, emptyFolder?: string) {
   const legacy =
     isObject(source) &&
     Array.isArray(source.values) &&
-    [14, 20].includes(source.values[0]?.length);
+    [14, 20, 23].includes(source.values[0]?.length);
   const values = table(
     source,
     legacy && Array.isArray(source.values)
@@ -470,6 +490,9 @@ export function parseSheet(raw: unknown, emptyFolder?: string) {
       expected,
       actor,
       reason,
+      category,
+      cover,
+      details,
     ]) => {
       function fileKey(link: string) {
         const key = link.match(
@@ -497,6 +520,9 @@ export function parseSheet(raw: unknown, emptyFolder?: string) {
         serial,
         event,
         hold: status === 'Hold' || !!reason,
+        category: category || undefined,
+        cover: cover ? fileKey(cover) : undefined,
+        asset: details ? JSON.parse(details) : undefined,
         reason: reason || undefined,
         expected: expected || undefined,
         actor: actor || undefined,
@@ -551,7 +577,7 @@ export function checkHistory(
 async function readTable(token: string, id: string, emptyFolder?: string) {
   const response = await request(
     token,
-    sheets + '/' + id + '/values:batchGet?ranges=Inventory!A:W',
+    sheets + '/' + id + '/values:batchGet?ranges=Inventory!A:Z',
   );
   const raw = await response.json();
   try {
@@ -606,6 +632,7 @@ export async function pull(
       version: before,
       synced: new Date().toISOString(),
       count: data.rows.length,
+      ...(!incoming.legacy ? {schema: columns.length} : {}),
     },
   };
 }

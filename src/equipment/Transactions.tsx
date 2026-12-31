@@ -1,6 +1,7 @@
 import {ModelReview, useModelOptions} from './ModelReview';
 import {reviewModels} from './models';
 import {draftItems} from './ItemList';
+import {AssetFields, assetValues} from './AssetFields';
 import {Photo, Signature, TeamMode} from './Media';
 import {people} from './directory';
 import {useContext, useEffect, useMemo, useState} from 'react';
@@ -28,6 +29,14 @@ export interface Actions {
 export function ToolForm({tool, data, commit, run}: Actions & {tool?: Tool}) {
   const {t} = useLocale();
   const [error, setError] = useState('');
+  const [photo, setPhoto] = useState<File>();
+  const [serial, serialChange] = useState(tool?.serial ?? '');
+  const duplicate = data.tools.find(
+    (x) =>
+      x !== tool &&
+      serial.trim() &&
+      x.serial.toUpperCase() === serial.trim().toUpperCase(),
+  );
   const [model, setModel] = useState(tool?.model ?? '');
   const {id, options} = useModelOptions(data.tools);
   const review = useMemo(
@@ -41,7 +50,25 @@ export function ToolForm({tool, data, commit, run}: Actions & {tool?: Tool}) {
         e.preventDefault();
         const form = new FormData(e.currentTarget);
         const text = (key: string) => String(form.get(key) ?? '').trim();
+        const asset = assetValues(text, data.tools, review.names[0], tool);
+        if (
+          (asset.reserved || asset.start || asset.end) &&
+          (!asset.reserved ||
+            !asset.start ||
+            !asset.end ||
+            asset.start > asset.end)
+        ) {
+          setError('Enter a borrower and a valid reservation period.');
+          return;
+        }
+        if (asset.minimum && !asset.quantity) {
+          setError('Enter the quantity on hand.');
+          return;
+        }
         const next = {
+          category: text('category') || undefined,
+          asset,
+          cover: photo ? uid() : tool?.cover,
           tag: tool?.tag ?? text('tag'),
           model: tool && model === tool.model ? model : review.names[0],
           serial: text('serial'),
@@ -67,7 +94,15 @@ export function ToolForm({tool, data, commit, run}: Actions & {tool?: Tool}) {
         const tools = tool
           ? data.tools.map((x) => (x === tool ? next : x))
           : [...data.tools, next];
-        run(() => commit({...data, tools, dirty: true}));
+        run(
+          async () => {
+            const photos = new Map<string, string>();
+            if (photo && next.cover)
+              photos.set(next.cover, await compress(photo));
+            await commit({...data, tools, dirty: true}, photos);
+          },
+          photo ? 'Cannot read this photo. Try a JPEG or PNG.' : undefined,
+        );
       }}
     >
       <label>
@@ -110,9 +145,23 @@ export function ToolForm({tool, data, commit, run}: Actions & {tool?: Tool}) {
           name="serial"
           placeholder={t('Optional')}
           maxLength={100}
-          defaultValue={tool?.serial}
+          value={serial}
+          onChange={(e) => serialChange(e.target.value)}
         />
       </label>
+      {duplicate && (
+        <label key={serial}>
+          <input type="checkbox" required />
+          {t('Serial already used. Keep both?')} #{duplicate.tag}
+        </label>
+      )}
+      <AssetFields
+        tools={data.tools}
+        tool={tool}
+        photo={photo}
+        setPhoto={setPhoto}
+        out={!!out}
+      />
       <label>
         {t('Location')}
         <input
@@ -131,6 +180,14 @@ export function ToolForm({tool, data, commit, run}: Actions & {tool?: Tool}) {
       </label>
       <details open={tool?.hold}>
         <summary>{t('Maintenance')}</summary>
+        <label>
+          {t('Service notes')}
+          <input
+            name="serviceNote"
+            maxLength={500}
+            defaultValue={tool?.asset?.serviceNote}
+          />
+        </label>
         <label>
           {t('Last service')}
           <input name="serviced" type="date" defaultValue={tool?.serviced} />
@@ -164,6 +221,7 @@ export function ToolForm({tool, data, commit, run}: Actions & {tool?: Tool}) {
             .filter(
               (r) =>
                 r !== 'Under repair' &&
+                (!out || r !== 'Retired') &&
                 (r !== 'Damaged' || tool?.reason === 'Damaged'),
             )
             .map((r) => (
@@ -248,7 +306,7 @@ export function Inspect({
       x.tag !== tool.tag &&
       (loan
         ? loans.get(x.tag)?.worker === loan.worker
-        : !x.hold && !loans.has(x.tag)),
+        : x.asset?.quantity === undefined && !x.hold && !loans.has(x.tag)),
   );
   const [condition, choose] = useState<Condition>('Good');
   const [images, setImages] = useState<string[]>([]);
@@ -286,6 +344,18 @@ export function Inspect({
   }
   return (
     <>
+      {tool.cover && <Photo id={tool.cover} label={t('Registration photo')} />}
+      {tool.asset?.accessories && (
+        <p>
+          {t('Included accessories')} · {tool.asset.accessories}
+        </p>
+      )}
+      {tool.asset?.reserved && (
+        <p>
+          {t('Reserved for')} · {tool.asset.reserved} · {tool.asset.start} –{' '}
+          {tool.asset.end}
+        </p>
+      )}
       {loan && (
         <>
           <b>{loan.worker}</b>
@@ -308,6 +378,19 @@ export function Inspect({
           const expected =
             String(new FormData(e.currentTarget).get('expected') ?? '') ||
             undefined;
+          if (
+            !loan &&
+            [tool, ...eligible.filter((x) => more.includes(x.tag))].some(
+              (x) =>
+                x.asset?.reserved &&
+                x.asset.reserved.toLowerCase() !==
+                  worker.trim().toLowerCase() &&
+                x.asset.end! >= localDay() &&
+                (!expected || expected >= x.asset.start!),
+            ) &&
+            !confirm(t('Reservation overlaps this loan. Continue anyway?'))
+          )
+            return;
           if (condition === 'Damaged' && !images.length) return;
           const check = {
             expected,
@@ -371,6 +454,20 @@ export function Inspect({
                 'The same condition, photos and signature apply to all selected items. Record exceptions separately.',
               )}
             </small>
+            {tool.asset?.kit && (
+              <button
+                type="button"
+                onClick={() =>
+                  setMore(
+                    eligible
+                      .filter((x) => x.asset?.kit === tool.asset?.kit)
+                      .map((x) => x.tag),
+                  )
+                }
+              >
+                {t('Select kit')} · {tool.asset.kit}
+              </button>
+            )}
             <div className="bulk-list">
               {eligible.map((x) => (
                 <label key={x.tag}>
@@ -499,6 +596,18 @@ export function Log({
       <p>
         {t('Times issued')} · {loans.length}
       </p>
+      {tool.cover && <Photo id={tool.cover} label={t('Registration photo')} />}
+      <small>
+        {[
+          tool.asset?.manufacturer,
+          tool.category,
+          tool.asset?.subcategory,
+          tool.asset?.kit,
+          tool.asset?.accessories,
+        ]
+          .filter(Boolean)
+          .join(' · ')}
+      </small>
       {data.rows
         ?.filter(
           (v) =>
@@ -510,7 +619,9 @@ export function Log({
           <small key={v.id}>
             {v.reason && t(v.reason)} {v.from.slice(0, 10)} · {v.site}{' '}
             {v.serviced && ' · ' + t('Last service') + ' ' + v.serviced}{' '}
-            {v.cost && ' · €' + v.cost}{' '}
+            {v.cost && ' · €' + v.cost} {v.asset?.serviceNote}{' '}
+            {v.asset?.quantity &&
+              ' · ' + t('Quantity on hand') + ' ' + v.asset.quantity}{' '}
             {v.due && ' · ' + t('Next inspection') + ' ' + v.due}
           </small>
         ))}

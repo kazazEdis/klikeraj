@@ -1,3 +1,7 @@
+import {Insights, Stocktake} from './Insights';
+import {low} from './analytics';
+import {Registers} from './Registers';
+import {demo, inventories, inventoryId, switchInventory} from './inventories';
 import {ItemList} from './ItemList';
 import type {OwnerSession} from './useOwnerSession';
 import {refreshOnAction} from './polling';
@@ -7,7 +11,7 @@ import {reconcile as mergeChanges} from './reconcile';
 import {Overview} from './Overview';
 import Team from './Team';
 import {AccessPanel} from './AccessPanel';
-import {Labels, Scanner, Report, Directory} from './Field';
+import {Labels, Scanner, Report, Directory, decodeTag} from './Field';
 import {publish, pull, client, configured, loadGoogle, signIn} from './google';
 import {sessionRejected} from './session';
 import {useEffect, useRef, useState} from 'react';
@@ -25,11 +29,25 @@ type Panel =
   | {title: (typeof actions)[number]; tool?: undefined}
   | {
       title:
-        'Share' | 'Add list' | 'Add item' | 'Google Sheets' | 'Import & export';
+        | 'Analytics'
+        | 'Stocktake'
+        | 'Inventories'
+        | 'Share'
+        | 'Add list'
+        | 'Add item'
+        | 'Google Sheets'
+        | 'Import & export';
       tool?: undefined;
     }
   | {title: 'History' | 'Edit item' | 'Check out' | 'Return'; tool: Tool};
-const filters = ['All items', 'Available', 'Checked out', 'On hold'] as const;
+const filters = [
+  'All items',
+  'Available',
+  'Checked out',
+  'On hold',
+  'Retired',
+  'Supplies',
+] as const;
 
 export default function Equipment(session: OwnerSession) {
   return location.hash.startsWith('#team=') ? (
@@ -88,16 +106,27 @@ function PersonalEquipment({
     readState()
       .then((value) => {
         set(value);
+        if (new URLSearchParams(location.search).get('view') === 'analytics') {
+          show({title: 'Analytics'});
+          history.replaceState(null, '', location.pathname);
+        }
         if (location.hash.startsWith('#tag=')) {
           try {
-            const tag = decodeURIComponent(location.hash.slice(5));
+            const tag = decodeTag(
+              'https://klikeraj.com/inventory-tracker/' + location.hash,
+              value,
+            );
+            if (!tag) {
+              notify('This label belongs to another inventory.');
+              return;
+            }
             find(tag);
             const tool = value.tools.find((x) => x.tag === tag);
             if (tool)
               show({
                 title: openLoans(value).has(tag)
                   ? 'Return'
-                  : tool.hold
+                  : tool.hold || tool.asset?.quantity !== undefined
                     ? 'History'
                     : 'Check out',
                 tool,
@@ -276,7 +305,15 @@ function PersonalEquipment({
   const props = {data, commit, run};
   const open = openLoans(data);
   const status = (tool: Tool) =>
-    open.has(tool.tag) ? 'Checked out' : tool.hold ? 'On hold' : 'Available';
+    tool.reason === 'Retired'
+      ? 'Retired'
+      : tool.asset?.quantity !== undefined
+        ? 'Supplies'
+        : open.has(tool.tag)
+          ? 'Checked out'
+          : tool.hold
+            ? 'On hold'
+            : 'Available';
   const sites = [...new Set(data.tools.map((x) => x.site).filter(Boolean))];
   const today = localDay();
   const due = (x: Tool) => !!x.due && x.due <= today;
@@ -286,15 +323,26 @@ function PersonalEquipment({
   const mediaPending = data.link
     ? photoKeys(data).filter((key) => !data.link?.files[key]).length
     : 0;
+  const registerName = demo
+    ? t('Sample inventory')
+    : inventories().find((x) => x.id === inventoryId)?.name ||
+      t('Main inventory');
   const tools = data.tools.filter(
     (x) =>
       (!site || site === x.site) &&
       (!dueOnly || due(x)) &&
-      (filter === 'All items' || status(x) === filter) &&
+      (filter === 'All items'
+        ? x.reason !== 'Retired'
+        : status(x) === filter) &&
       [
         x.tag,
         x.model,
         x.serial,
+        x.category,
+        x.asset?.manufacturer,
+        x.asset?.subcategory,
+        x.asset?.kit,
+        x.asset?.reserved,
         x.site,
         x.reason && t(x.reason),
         open.get(x.tag)?.worker,
@@ -310,30 +358,38 @@ function PersonalEquipment({
       <div className="eq-heading">
         <div>
           <a href={lang === 'hr' ? '/hr/' : '/'}>← {t('Counters')}</a>
+          {' · '}
+          <a href={lang === 'hr' ? '/hr/ledgers/' : '/ledgers/'}>
+            {t('Ledgers')}
+          </a>
           <h1>{t('Inventory tracker')}</h1>
-          {!data.link && (
+          {!data.link && !demo && (
             <small role="status">{t('Saved on this device')}</small>
           )}
         </div>
         <div className="eq-buttons">
-          <button disabled={syncing} onClick={() => show({title: 'Share'})}>
-            <Icon name="share" />
-            {t('Share')}
-          </button>
-          <button
-            disabled={syncing}
-            onClick={() => show({title: 'Import & export'})}
-          >
-            <Icon name="export" />
-            {t('Import & export')}
-          </button>
-          <button
-            disabled={syncing}
-            onClick={() => show({title: 'Google Sheets'})}
-          >
-            <Icon name="sheet" />
-            {t('Google Sheets')}
-          </button>
+          {!demo && (
+            <>
+              <button disabled={syncing} onClick={() => show({title: 'Share'})}>
+                <Icon name="share" />
+                {t('Share')}
+              </button>
+              <button
+                disabled={syncing}
+                onClick={() => show({title: 'Import & export'})}
+              >
+                <Icon name="export" />
+                {t('Import & export')}
+              </button>
+              <button
+                disabled={syncing}
+                onClick={() => show({title: 'Google Sheets'})}
+              >
+                <Icon name="sheet" />
+                {t('Google Sheets')}
+              </button>
+            </>
+          )}
           {!!data.tools.length && (
             <button
               className="primary"
@@ -347,6 +403,32 @@ function PersonalEquipment({
           )}
         </div>
       </div>
+      <div className="register-bar">
+        <button
+          disabled={busy || syncing}
+          onClick={() => show({title: 'Inventories'})}
+        >
+          {registerName} ▾
+        </button>
+        <button disabled={syncing} onClick={() => show({title: 'Analytics'})}>
+          {t('Analytics')}
+        </button>
+        {!!data.tools.length && (
+          <button
+            disabled={syncing}
+            onClick={(e) => void begin({title: 'Stocktake'}, e.currentTarget)}
+          >
+            {t('Stocktake')}
+          </button>
+        )}
+      </div>
+      {demo && (
+        <small>
+          {t(
+            'Practice locally. Sample changes clear when you leave this screen.',
+          )}
+        </small>
+      )}
       {data.link && (
         <SyncStatus
           link={data.link}
@@ -391,6 +473,7 @@ function PersonalEquipment({
         )}
         {actions.map(
           (title, i) =>
+            (!demo || title !== 'People') &&
             (data.tools.length > 0 || title === 'People') && (
               <button
                 key={title}
@@ -427,20 +510,26 @@ function PersonalEquipment({
       )}
       {!!data.tools.length && (
         <div className="eq-filters">
-          {filters.map((f) => (
-            <button
-              key={f}
-              aria-pressed={f === filter}
-              onClick={() => choose(f)}
-            >
-              <b>
-                {f === 'All items'
-                  ? data.tools.length
-                  : data.tools.filter((x) => status(x) === f).length}
-              </b>
-              {t(f)}
-            </button>
-          ))}
+          {filters
+            .filter(
+              (f) =>
+                !['Retired', 'Supplies'].includes(f) ||
+                data.tools.some((x) => status(x) === f),
+            )
+            .map((f) => (
+              <button
+                key={f}
+                aria-pressed={f === filter}
+                onClick={() => choose(f)}
+              >
+                <b>
+                  {f === 'All items'
+                    ? data.tools.filter((x) => x.reason !== 'Retired').length
+                    : data.tools.filter((x) => status(x) === f).length}
+                </b>
+                {t(f)}
+              </button>
+            ))}
         </div>
       )}
       {!data.tools.length ? (
@@ -469,13 +558,20 @@ function PersonalEquipment({
             >
               {t('Add list')}
             </button>
-            <button
-              disabled={syncing}
-              onClick={() => show({title: 'Import & export'})}
-            >
-              {t('Import items from CSV')}
-            </button>
+            {!demo && (
+              <button
+                disabled={syncing}
+                onClick={() => show({title: 'Import & export'})}
+              >
+                {t('Import items from CSV')}
+              </button>
+            )}
           </div>
+          {!demo && (
+            <button onClick={() => switchInventory('demo')}>
+              {t('Try sample inventory')}
+            </button>
+          )}
         </div>
       ) : (
         <>
@@ -515,7 +611,7 @@ function PersonalEquipment({
               const latest = last.get(x.tag);
               const action = loan
                 ? 'Return'
-                : x.hold
+                : x.hold || x.asset?.quantity !== undefined
                   ? 'Edit item'
                   : 'Check out';
               const earlier =
@@ -533,6 +629,30 @@ function PersonalEquipment({
                     <span>#{x.tag}</span>
                     <div>
                       <b>{x.model}</b>
+                      <small>
+                        {[x.asset?.manufacturer, x.category, x.asset?.kit]
+                          .filter(Boolean)
+                          .join(' · ')}
+                      </small>
+                      {x.asset?.quantity !== undefined && (
+                        <small className={low(x) ? 'danger' : ''}>
+                          {t(low(x) ? 'Low stock' : 'Quantity on hand')} ·{' '}
+                          {x.asset.quantity}
+                        </small>
+                      )}
+                      {x.asset?.reserved && x.asset.end! >= today && (
+                        <small>
+                          {t('Reserved for')} {x.asset.reserved} ·{' '}
+                          {x.asset.start} – {x.asset.end}
+                        </small>
+                      )}
+                      {x.asset?.warranty && (
+                        <small
+                          className={x.asset.warranty <= today ? 'danger' : ''}
+                        >
+                          {t('Warranty ends')} · {x.asset.warranty}
+                        </small>
+                      )}
                       {x.site && <small>{x.site}</small>}
                       {due(x) && (
                         <small className="danger">
@@ -626,8 +746,12 @@ function PersonalEquipment({
               </strong>
             )}
             <fieldset disabled={busy || syncing}>
+              {panel.title === 'Inventories' && <Registers />}
+              {panel.title === 'Analytics' && <Insights data={data} />}
+              {panel.title === 'Stocktake' && <Stocktake data={data} />}
               {panel.title === 'Scan QR' && (
                 <Scanner
+                  data={data}
                   select={(tag) => {
                     const tool = data.tools.find(
                       (x) => x.tag.toUpperCase() === tag.toUpperCase(),
@@ -636,7 +760,7 @@ function PersonalEquipment({
                     void begin({
                       title: open.has(tool.tag)
                         ? 'Return'
-                        : tool.hold
+                        : tool.hold || tool.asset?.quantity !== undefined
                           ? 'History'
                           : 'Check out',
                       tool,
@@ -658,7 +782,7 @@ function PersonalEquipment({
                   }}
                 />
               )}
-              {panel.title === 'QR labels' && <Labels tools={data.tools} />}
+              {panel.title === 'QR labels' && <Labels data={data} />}
               {(panel.title === 'Add item' || panel.title === 'Edit item') && (
                 <ToolForm {...props} tool={tool} />
               )}
@@ -677,7 +801,9 @@ function PersonalEquipment({
                 />
               )}
               {panel.title === 'Add list' && <ItemList {...props} />}
-              {panel.title === 'Import & export' && <Files {...props} />}
+              {!demo && panel.title === 'Import & export' && (
+                <Files {...props} />
+              )}
               {panel.title === 'Share' &&
                 (data.link && token ? (
                   <AccessPanel link={data.link} token={token} run={run} />

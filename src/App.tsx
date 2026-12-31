@@ -30,6 +30,7 @@ import {
   selectedCounter,
 } from './modes';
 
+const Loans = lazy(() => import('./loans/Ledgers'));
 const Equipment = lazy(() => import('./equipment/Equipment'));
 function load(): {raw?: string | null; data: Workspace; blocked?: boolean} {
   try {
@@ -239,7 +240,7 @@ function Card({
   );
 }
 export default function App() {
-  const {t, name, lang, equipment, navigate} = useLocale();
+  const {t, name, lang, equipment, loans, navigate} = useLocale();
   const [systemDark, setSystemDark] = useState(
     () => window.matchMedia?.('(prefers-color-scheme: dark)').matches,
   );
@@ -273,7 +274,7 @@ export default function App() {
   const ownerSession = useOwnerSession();
   useEffect(() => {
     if (!location.hash) show('');
-  }, [equipment]);
+  }, [equipment, loans]);
   const instrument = dialMode(mode) && b.items.length > 0;
   const dark = data.theme === 'Dark' || (data.theme === 'System' && systemDark);
   const open: Open = (name, c) => {
@@ -414,7 +415,7 @@ export default function App() {
       .querySelector('meta[name=theme-color]')
       ?.setAttribute('content', dark ? '#191a1c' : '#f8f8f5');
     function shortcut(e: KeyboardEvent) {
-      if (equipment || !(e.target instanceof Element)) return;
+      if (loans || equipment || !(e.target instanceof Element)) return;
       if (e.target.matches('input,textarea,select') || e.altKey || e.repeat) {
         return;
       }
@@ -496,7 +497,7 @@ export default function App() {
             Klikeraj
           </a>
           <nav>
-            {!equipment && (
+            {!equipment && !loans && (
               <>
                 {mode === 'Workout' && (
                   <button
@@ -553,7 +554,44 @@ export default function App() {
         </div>
       </header>
       <main className="wrap">
-        {equipment ? (
+        {!equipment && (
+          <nav className="app-switch" aria-label="Klikeraj">
+            {loans ? (
+              <a href={lang === 'hr' ? '/hr/' : '/'}>{t('Counters')}</a>
+            ) : (
+              <b aria-current="page">{t('Counters')}</b>
+            )}
+            <a
+              href={
+                lang === 'hr' ? '/hr/inventory-tracker/' : '/inventory-tracker/'
+              }
+            >
+              {t('Inventory tracker')}
+            </a>
+            {loans ? (
+              <b aria-current="page">{t('Ledgers')}</b>
+            ) : (
+              <a href={lang === 'hr' ? '/hr/ledgers/' : '/ledgers/'}>
+                {t('Ledgers')}
+              </a>
+            )}
+            <button
+              onClick={() =>
+                navigate(
+                  (lang === 'hr' ? '/hr/' : '/') +
+                    'inventory-tracker/?view=analytics',
+                )
+              }
+            >
+              {t('Analytics')}
+            </button>
+          </nav>
+        )}
+        {loans ? (
+          <Suspense fallback={<p>{t('Loading…')}</p>}>
+            <Loans />
+          </Suspense>
+        ) : equipment ? (
           <Suspense fallback={<p>{t('Loading…')}</p>}>
             <Equipment {...ownerSession} />
           </Suspense>
@@ -587,7 +625,9 @@ export default function App() {
                     const target = e.target.value;
                     if (target === 'Equipment') {
                       navigate(
-                        lang === 'hr' ? '/hr/inventory-tracker/' : '/inventory-tracker/',
+                        lang === 'hr'
+                          ? '/hr/inventory-tracker/'
+                          : '/inventory-tracker/',
                       );
                       return;
                     }
@@ -671,10 +711,29 @@ export default function App() {
         )}
       </main>
       <footer className="wrap">
-        <a href={(lang === 'hr' ? '/hr/' : '/') + (equipment ? 'borrow-tracker/' : 'guides/')}>{lang === 'hr' ? 'Vodiči' : 'Guides'}</a>
-        {!equipment && <a href={lang === 'hr' ? '/hr/inventory-tracker/' : '/inventory-tracker/'}>{t('Inventory tracker')}</a>}
-        <a href={lang === 'hr' ? '/hr/privacy/' : '/privacy/'}>{lang === 'hr' ? 'Privatnost' : 'Privacy'}</a>
-        <a href={lang === 'hr' ? '/hr/terms/' : '/terms/'}>{lang === 'hr' ? 'Uvjeti' : 'Terms'}</a>
+        <a
+          href={
+            (lang === 'hr' ? '/hr/' : '/') +
+            (equipment ? 'borrow-tracker/' : 'guides/')
+          }
+        >
+          {lang === 'hr' ? 'Vodiči' : 'Guides'}
+        </a>
+        {!equipment && (
+          <a
+            href={
+              lang === 'hr' ? '/hr/inventory-tracker/' : '/inventory-tracker/'
+            }
+          >
+            {t('Inventory tracker')}
+          </a>
+        )}
+        <a href={lang === 'hr' ? '/hr/privacy/' : '/privacy/'}>
+          {lang === 'hr' ? 'Privatnost' : 'Privacy'}
+        </a>
+        <a href={lang === 'hr' ? '/hr/terms/' : '/terms/'}>
+          {lang === 'hr' ? 'Uvjeti' : 'Terms'}
+        </a>
       </footer>
       {panel && (
         <Modal

@@ -385,3 +385,10 @@ form {
   color: var(--ink);
   line-height: 1.5;
 }
+.app-switch {
+ display:flex;align-items:center;gap:4px;padding:5px;border:1px solid var(--line);border-radius:16px;background:var(--paper);margin:14px 0 20px;flex-wrap:wrap
+}
+.app-switch > * {flex:1 1 auto;text-align:center;padding:11px 9px;border-radius:12px;font-size:14px;font-weight:650;text-decoration:none;background:none;min-height:44px;color:var(--ink)}
+.app-switch [aria-current] {background:var(--ink);color:var(--paper)}
+.app-switch a:hover,.app-switch button:hover {background:var(--bg)}
+@media(max-width:540px){.app-switch {display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}}

@@ -11,6 +11,9 @@ function isTracker() {
 // QR links and shared views must keep their independent startup paths.
 export function useNavigation() {
   const [equipment, setEquipment] = useState(isTracker);
+  const [loans, setLoans] = useState(() =>
+    location.pathname.endsWith('/ledgers/'),
+  );
   function navigate(path: string) {
     if (location.hash) {
       location.assign(path);
@@ -18,11 +21,13 @@ export function useNavigation() {
     }
     history.pushState(null, '', path);
     setEquipment(isTracker());
+    setLoans(location.pathname.endsWith('/ledgers/'));
     window.scrollTo(0, 0);
   }
   useEffect(() => {
     function restore() {
       setEquipment(isTracker());
+      setLoans(location.pathname.endsWith('/ledgers/'));
     }
     function follow(event: MouseEvent) {
       if (
@@ -39,7 +44,8 @@ export function useNavigation() {
         event.target instanceof Element ? event.target.closest('a') : null;
       if (!link || link.target || link.hasAttribute('download')) return;
       const path = link.getAttribute('href');
-      if (!path || !/^\/(hr\/)?(inventory-tracker\/)?$/.test(path)) return;
+      if (!path || !/^\/(hr\/)?((inventory-tracker|ledgers)\/)?$/.test(path))
+        return;
       event.preventDefault();
       if (path !== location.pathname) navigate(path);
     }
@@ -50,5 +56,5 @@ export function useNavigation() {
       document.removeEventListener('click', follow);
     };
   }, []);
-  return {equipment, navigate};
+  return {equipment, loans, navigate};
 }

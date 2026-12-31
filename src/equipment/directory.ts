@@ -1,5 +1,6 @@
 import {get, set} from 'idb-keyval';
-const key = 'klikeraj-people';
+import {namespace} from './inventories';
+const key = 'klikeraj-people' + namespace;
 export async function people() {
   return (await get<string[]>(key)) ?? [];
 }

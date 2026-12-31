@@ -1,16 +1,22 @@
 import {useEffect, useRef, useState} from 'react';
 import {useLocale} from '../locale';
 import {localDay} from '../model';
-import {openLoans, type State, type Tool} from './register';
+import {openLoans, type State} from './register';
 import {people, savePeople} from './directory';
 import {Photo} from './Media';
 
-function tagUrl(tag: string) {
+function tagUrl(tag: string, data?: State) {
   return (
-    'https://klikeraj.com/inventory-tracker/#tag=' + encodeURIComponent(tag)
+    'https://klikeraj.com/inventory-tracker/#tag=' +
+    encodeURIComponent(tag) +
+    (data?.rows?.length
+      ? '&record=' +
+        encodeURIComponent(data.rows.find((v) => v.tag === tag)?.id ?? '')
+      : '')
   );
 }
-export function Labels({tools}: {tools: Tool[]}) {
+export function Labels({data}: {data: State}) {
+  const tools = data.tools;
   const {t} = useLocale();
   const [images, set] = useState<string[]>([]);
   const [failed, fail] = useState(false);
@@ -18,12 +24,12 @@ export function Labels({tools}: {tools: Tool[]}) {
     import('qrcode')
       .then((qr) =>
         Promise.all(
-          tools.map((x) => qr.toDataURL(tagUrl(x.tag), {width: 320})),
+          tools.map((x) => qr.toDataURL(tagUrl(x.tag, data), {width: 320})),
         ),
       )
       .then(set)
       .catch(() => fail(true));
-  }, [tools]);
+  }, [tools, data]);
   return (
     <>
       <button
@@ -47,7 +53,13 @@ export function Labels({tools}: {tools: Tool[]}) {
   );
 }
 
-export function Scanner({select}: {select: (tag: string) => boolean}) {
+export function Scanner({
+  select,
+  data,
+}: {
+  data?: State;
+  select: (tag: string) => boolean;
+}) {
   const {t} = useLocale();
   const video = useRef<HTMLVideoElement>(null);
   const [message, set] = useState('');
@@ -86,7 +98,7 @@ export function Scanner({select}: {select: (tag: string) => boolean}) {
           const image = ctx.getImageData(0, 0, canvas.width, canvas.height);
           const code = decode(image.data, image.width, image.height);
           if (code) {
-            const tool = decodeTag(code.data);
+            const tool = decodeTag(code.data, data);
             if (tool && target.current(tool)) return;
             set('Unknown item. Check the register or enter the tag.');
           }
@@ -126,14 +138,21 @@ export function Scanner({select}: {select: (tag: string) => boolean}) {
     </>
   );
 }
-export function decodeTag(value: string) {
+export function decodeTag(value: string, data?: State) {
   // Existing construction sites still use labels printed before the URL change.
   const prefix = [tagUrl(''), 'https://klikeraj.com/equipment/#tag='].find(
     (path) => value.startsWith(path),
   );
   if (!prefix) return undefined;
   try {
-    return decodeURIComponent(value.slice(prefix.length));
+    const [raw, record] = value.slice(prefix.length).split('&record=');
+    const tag = decodeURIComponent(raw);
+    if (
+      record &&
+      data?.rows?.find((v) => v.tag === tag)?.id !== decodeURIComponent(record)
+    )
+      return undefined;
+    return tag;
   } catch {
     return undefined;
   }

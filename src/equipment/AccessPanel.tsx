@@ -66,6 +66,11 @@ export function AccessPanel({
     );
   return (
     <>
+      <small>
+        {t(
+          'Employees need internet and may own their uploads. Revoking access cannot recall copies. Back up the photos you need.',
+        )}
+      </small>
       <p>
         {t(
           'Only share with trusted staff. Editors can change the entire spreadsheet and folder in Drive, including names, photos and signatures.',

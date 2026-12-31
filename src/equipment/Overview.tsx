@@ -1,3 +1,4 @@
+import {metrics} from './analytics';
 import {useState} from 'react';
 import {useLocale} from '../locale';
 import {localDay} from '../model';
@@ -18,23 +19,14 @@ export function Overview({
   const overdue = [...open.values()].filter(
     (l) => l.out.expected && l.out.expected < today,
   );
-  const cost =
-    data.tools.reduce(
-      (sum, x) => sum + Math.round(Number(x.cost || 0) * 100),
-      0,
-    ) / 100;
+  const summary = metrics(data, today, now);
   const counts = new Map<string, number>();
   const custody = new Map<string, number>();
-  let duration = 0;
+
   for (const loan of data.loans) {
     counts.set(loan.tag, (counts.get(loan.tag) ?? 0) + 1);
     if (!loan.back)
       custody.set(loan.worker, (custody.get(loan.worker) ?? 0) + 1);
-    duration += Math.max(
-      0,
-      Math.min(now, loan.back ? Date.parse(loan.back.time) : now) -
-        Math.max(now - 30 * 86400000, Date.parse(loan.out.time)),
-    );
   }
   const popular = [...counts].sort((a, b) => b[1] - a[1]);
   const models = new Map(data.tools.map((x) => [x.tag, x.model]));
@@ -48,13 +40,12 @@ export function Overview({
         {new Intl.NumberFormat(lang, {
           style: 'currency',
           currency: 'EUR',
-        }).format(cost)}
+        }).format(summary.purchase)}
       </summary>
       <p>
-        {t('Recorded value')} · {data.tools.filter((x) => x.cost).length}/
-        {data.tools.length} {t('All items').toLowerCase()} ·{' '}
-        {t('Utilization over 30 days')}{' '}
-        {Math.round((duration * 100) / (30 * 86400000 * data.tools.length))}%
+        {t('Recorded value')} · {summary.priced}/{summary.active.length}{' '}
+        {t('All items').toLowerCase()} · {t('Utilization over 30 days')}{' '}
+        {summary.utilization === null ? '—' : summary.utilization + '%'}
       </p>
       {overdue.map((l) => (
         <button className="danger" key={l.tag} onClick={() => select(l.tag)}>

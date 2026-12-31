@@ -7,9 +7,42 @@ export const reasons = [
   'Under repair',
   'Missing',
   'Stolen',
+  'Retired',
   'Damaged',
 ] as const;
+export const assetFields = [
+  'manufacturer',
+  'subcategory',
+  'supplier',
+  'price',
+  'purchased',
+  'warranty',
+  'life',
+  'kit',
+  'accessories',
+  'reserved',
+  'start',
+  'end',
+  'quantity',
+  'minimum',
+  'serviceNote',
+  'modelId',
+  'categoryId',
+  'locationId',
+  'personId',
+] as const;
+export type Asset = Partial<Record<(typeof assetFields)[number], string>>;
+export function assetText(value?: Asset) {
+  if (!value) return '';
+  const fields = assetFields
+    .filter((key) => value[key])
+    .map((key) => [key, value[key]]);
+  return fields.length ? JSON.stringify(Object.fromEntries(fields)) : '';
+}
 export interface Tool {
+  category?: string;
+  cover?: string;
+  asset?: Asset;
   reason?: (typeof reasons)[number];
   tag: string;
   model: string;
@@ -47,6 +80,7 @@ export interface Link {
   version: string;
   synced: string;
   count?: number;
+  schema?: number;
 }
 export interface State extends Register {
   rows?: import('./history').Version[];
@@ -84,8 +118,44 @@ function inspection(value: unknown): value is Inspection {
     /^[a-zA-Z0-9_-]{0,150}$/.test(value.photo)
   );
 }
+function validAsset(value: unknown) {
+  if (value === undefined) return true;
+  if (!isObject(value) || Array.isArray(value)) return false;
+  for (const [key, v] of Object.entries(value)) {
+    if (
+      !assetFields.some((k) => k === key) ||
+      !field(
+        v,
+        key === 'serviceNote' || key === 'accessories' ? 500 : 100,
+        true,
+      )
+    )
+      return false;
+    if (!v) continue;
+    if (
+      ['purchased', 'warranty', 'start', 'end'].includes(key) &&
+      (!/^\d{4}-\d{2}-\d{2}$/.test(v) ||
+        !Number.isFinite(Date.parse(v)) ||
+        new Date(v).toISOString().slice(0, 10) !== v)
+    )
+      return false;
+    if (['quantity', 'minimum'].includes(key) && !/^\d{1,9}$/.test(v))
+      return false;
+    if (key === 'price' && !/^\d{1,9}(\.\d{1,2})?$/.test(v)) return false;
+    if (key === 'life' && !/^[1-9]\d?$/.test(v)) return false;
+  }
+  const a = value as Asset;
+  return (
+    (!a.reserved && !a.start && !a.end) ||
+    (!!a.reserved && !!a.start && !!a.end && a.start <= a.end)
+  );
+}
 export function validDetails(x: Record<string, unknown>) {
   return (
+    validAsset(x.asset) &&
+    (x.cover === undefined ||
+      (typeof x.cover === 'string' && /^[\w-]{1,150}$/.test(x.cover))) &&
+    (x.category === undefined || field(x.category, 100, true)) &&
     (x.reason === undefined || oneOf(reasons, x.reason)) &&
     (x.site === undefined || field(x.site, 100, true)) &&
     [x.serviced, x.due, x.expected].every(
@@ -164,7 +234,10 @@ export function handoff(
   if (
     (check.condition === 'Damaged' && !check.photo) ||
     Boolean(loan) !== returning ||
-    (!returning && (tool.hold || check.condition === 'Damaged'))
+    (!returning &&
+      (tool.asset?.quantity !== undefined ||
+        tool.hold ||
+        check.condition === 'Damaged'))
   )
     throw Error('Unavailable');
   const loans = loan
@@ -204,16 +277,20 @@ export function parseTools(text: string): Tool[] {
     loans: [],
   }).tools;
 }
-export function photoKeys(data: Register) {
+export function photoKeys(data: Register & {rows?: {cover?: string}[]}) {
   return [
     ...new Set(
-      data.loans
-        .flatMap((x) =>
-          [x.out, x.back].flatMap((c) =>
-            c ? [c.photo, ...(c.extra ?? []), c.signature ?? ''] : [],
-          ),
-        )
-        .filter(Boolean),
+      [...data.tools, ...(data.rows ?? [])]
+        .flatMap((x) => (x.cover ? [x.cover] : []))
+        .concat(
+          data.loans
+            .flatMap((x) =>
+              [x.out, x.back].flatMap((c) =>
+                c ? [c.photo, ...(c.extra ?? []), c.signature ?? ''] : [],
+              ),
+            )
+            .filter(Boolean),
+        ),
     ),
   ];
 }

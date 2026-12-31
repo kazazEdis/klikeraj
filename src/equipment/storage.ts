@@ -1,12 +1,39 @@
+import {demo, namespace} from './inventories';
 import {project, evolve, upgrade, type Version} from './history';
 import {createStore, get, promisifyRequest} from 'idb-keyval';
 import {isObject, uid, download} from '../model';
 import {empty, photoKeys, validateRegister, type State} from './register';
 
-const store = createStore('klikeraj-equipment', 'records');
+const store = createStore('klikeraj-equipment' + namespace, 'records');
 export type Photos = Map<string, string>;
 
+const samplePhotos = new Map<string, string>();
 export async function readState() {
+  if (demo) {
+    samplePhotos.clear();
+    const tools = ['Camera', 'Tripod', 'Drill', 'Charger'].map((model, i) => ({
+      model,
+      tag: 'D0' + (i + 1),
+      hold: false,
+      serial: '',
+      site: 'Studio',
+      asset: {price: String(50 * (i + 1)), kit: i < 2 ? 'Studio' : ''},
+    }));
+    const loans = [
+      {
+        tag: 'D01',
+        worker: 'Ana',
+        out: {
+          time: new Date(Date.now() - 3 * 86400000).toISOString(),
+          condition: 'Good' as const,
+          photo: '',
+          note: '',
+          expected: new Date(Date.now() - 86400000).toISOString().slice(0, 10),
+        },
+      },
+    ];
+    return {...empty, ...project(upgrade({tools, loans}))};
+  }
   const stored = await get<Omit<State, 'tools' | 'loans'> & {rows: Version[]}>(
     'state',
     store,
@@ -17,6 +44,7 @@ export async function readState() {
   return {...data, revision, dirty: true, link: undefined, rows: upgrade(data)};
 }
 export function readPhoto(key: string) {
+  if (demo) return Promise.resolve(samplePhotos.get(key));
   return get<string>('photo/' + key, store);
 }
 // Commit metadata and new photos together. Reject a stale tab inside the transaction.
@@ -29,6 +57,10 @@ export async function save(
   const rows = evolve(previous, next);
   const stored = {rows, revision: uid(), dirty: next.dirty, link: next.link};
   const updated = {...stored, ...project(rows)};
+  if (demo) {
+    for (const [key, value] of photos) samplePhotos.set(key, value);
+    return updated;
+  }
   const keep = new Set(photoKeys(updated));
   const history = await snapshots();
   const dropped: Snapshot[] = [];
@@ -41,7 +73,12 @@ export async function save(
   }
   for (const item of history)
     for (const row of item.rows) {
-      for (const key of [row.photo, ...(row.extra ?? []), row.signature])
+      for (const key of [
+        row.cover,
+        row.photo,
+        ...(row.extra ?? []),
+        row.signature,
+      ])
         if (key) keep.add(key);
     }
   await store('readwrite', async (db) => {

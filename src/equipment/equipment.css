@@ -750,3 +750,70 @@
   white-space: normal;
   overflow-wrap: anywhere;
 }
+.register-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 12px 0;
+}
+.register-bar button {
+  font-size: 14px;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  overflow-wrap: anywhere;
+  max-width: 100%;
+}
+.register-bar button:first-child {
+  margin-right: auto;
+  font-weight: 700;
+}
+.asset-metrics {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.asset-metrics div {
+  display: grid;
+  gap: 7px;
+  align-content: space-between;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--bg);
+  overflow-wrap: anywhere;
+}
+.asset-metrics b {
+  font-size: clamp(16px, 4vw, 23px);
+  font-variant-numeric: tabular-nums;
+}
+.equipment details[open] > label,
+.equipment details[open] > .photo-actions {
+  margin-top: 12px;
+}
+.equipment .field-actions:empty {
+  display: none;
+}
+@media (max-width: 680px) {
+  .field-actions:has(> button:nth-child(5)) {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+  .equipment .field-actions button {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .register-bar button {
+    font-size: 13px;
+    padding: 8px;
+  }
+  .eq-heading
+    .eq-buttons:has(> button:nth-child(3):last-child)
+    button:last-child {
+    grid-column: span 2;
+  }
+}
+@media print {
+  .app-switch,
+  .equipment fieldset:has(.report) > :not(.report) {
+    display: none !important;
+  }
+}

@@ -342,6 +342,8 @@ export default function Team() {
   const open = openLoans(data);
   const tools = data.tools.filter(
     (x) =>
+      x.asset?.quantity === undefined &&
+      x.reason !== 'Retired' &&
       (!filter ||
         (filter === 'Return'
           ? open.has(x.tag)
@@ -373,7 +375,12 @@ export default function Team() {
               {t(f)} ·{' '}
               {f === 'Return'
                 ? open.size
-                : data.tools.filter((x) => !x.hold && !open.has(x.tag)).length}
+                : data.tools.filter(
+                    (x) =>
+                      x.asset?.quantity === undefined &&
+                      !x.hold &&
+                      !open.has(x.tag),
+                  ).length}
             </button>
           ))}
           <button
@@ -468,10 +475,12 @@ export default function Team() {
                   <Inspect {...{tool, data, commit, run, token}} />
                 ) : (
                   <Scanner
+                    data={data}
                     select={(tag) => {
                       const x = data.tools.find(
                         (y) =>
                           y.tag.toUpperCase() === tag.toUpperCase() &&
+                          y.asset?.quantity === undefined &&
                           (!y.hold || open.has(y.tag)),
                       );
                       if (!x) return false;

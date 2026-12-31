@@ -37,6 +37,7 @@ export function translate(lang: Language, key: string) {
 }
 const Locale = createContext<LocaleValue>({
   equipment: false,
+  loans: false,
   navigate: (path) => location.assign(path),
   setLang: () => {},
   lang: 'en',
@@ -45,7 +46,7 @@ const Locale = createContext<LocaleValue>({
 });
 export const useLocale = () => useContext(Locale);
 export function Languages({children}: {children: React.ReactNode}) {
-  const {equipment, navigate} = useNavigation();
+  const {equipment, loans, navigate} = useNavigation();
   const [lang, setLang] = useState(firstLanguage);
   const t = (key: string) => translate(lang, key);
   useLayoutEffect(() => {
@@ -55,16 +56,21 @@ export function Languages({children}: {children: React.ReactNode}) {
     );
     const url = new URL(window.location.href);
     url.pathname =
-      (lang === 'hr' ? '/hr/' : '/') + (equipment ? 'inventory-tracker/' : '');
+      (lang === 'hr' ? '/hr/' : '/') +
+      (equipment ? 'inventory-tracker/' : loans ? 'ledgers/' : '');
     if (url.hash === '#equipment') url.hash = '';
     if (canonical) canonical.href = 'https://klikeraj.com' + url.pathname;
-    document.title = equipment
+    document.title = loans
       ? lang === 'hr'
-        ? 'Evidencija posudbi i povrata predmeta | Klikeraj'
-        : 'Free Inventory and Item Lending Tracker | Klikeraj'
-      : lang === 'hr'
-        ? 'Klikeraj – Besplatni online brojač i evidencija posudbi'
-        : 'Klikeraj – Free Online Tally Counter and Item Lending Tracker';
+        ? 'Evidencije predmeta i novca | Klikeraj'
+        : 'Personal ledgers for items and money | Klikeraj'
+      : equipment
+        ? lang === 'hr'
+          ? 'Evidencija posudbi i povrata predmeta | Klikeraj'
+          : 'Free Inventory and Item Lending Tracker | Klikeraj'
+        : lang === 'hr'
+          ? 'Klikeraj – Besplatni online brojač i evidencija posudbi'
+          : 'Klikeraj – Free Online Tally Counter and Item Lending Tracker';
     url.searchParams.delete('lang');
     window.history.replaceState(null, '', url);
     try {
@@ -72,10 +78,12 @@ export function Languages({children}: {children: React.ReactNode}) {
     } catch {
       // The browser may disallow local storage.
     }
-  }, [lang, equipment]);
+  }, [lang, equipment, loans]);
   const name = (x: Named) => (x.defaultName ? t(x.name) : x.name);
   return (
-    <Locale.Provider value={{lang, setLang, t, name, equipment, navigate}}>
+    <Locale.Provider
+      value={{lang, setLang, t, name, equipment, loans, navigate}}
+    >
       {children}
     </Locale.Provider>
   );

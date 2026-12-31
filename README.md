@@ -32,7 +32,7 @@ Use Export to download all boards as JSON before switching devices or clearing b
 
 The canonical routes are `/inventory-tracker/` and `/hr/inventory-tracker/`. Cloudflare Pages uses `public/_redirects` to permanently redirect old equipment links. Keep the legacy QR prefix in the scanner for printed labels.
 
-Open **Inventory tracker** from the mode selector or visit `/inventory-tracker/`. One independent register per browser origin lives in IndexedDB. Counter exports and read-only snapshots exclude the register.
+Open **Inventory tracker** from the mode selector or visit `/inventory-tracker/`. Each named inventory has an independent IndexedDB register. Counter exports and read-only snapshots exclude the register.
 
 A tag identifies an individual item. Several items can share one model. Single entry, list review and CSV imports reuse the first registered spelling for names that differ only by case, Unicode composition or spacing. For similar names, select a suggestion or confirm **Keep as a separate model**. Selecting a suggestion in a batch updates every copy of that spelling in the batch. Existing records and historical versions stay unchanged.
 
@@ -109,3 +109,9 @@ Last checked shows the latest successful version check or transfer. Refresh chec
 The production build generates a linked `index.md` for every sitemap page using only the static HTML. Cloudflare Pages serves these as Markdown with canonical links to HTML and a noindex header to avoid duplicate search results. The Markdown generator does not run React or read browser storage, Google data or invitation links.
 
 [Cloudflare Markdown for Agents](https://developers.cloudflare.com/fundamentals/reference/markdown-for-agents/) is an optional additional feature for eligible zones. Under Agent Readiness → Markdown for Agents, review the default Content-Signal policy before enabling Serve Markdown to AI agents. Test the deployed zone using `curl -i -H 'Accept: text/markdown' https://klikeraj.com/guides/` and check for a Markdown content type and Vary on Accept. Direct Markdown files work independently of this setting.
+
+## Ledgers
+
+Open `/ledgers/` or `/hr/ledgers/`. Custom ledgers store a user-defined schema and entries locally in IndexedDB. Carpool is an editable example. Stable field IDs preserve entries through renaming and reordering. Changes from a stale tab are rejected. Spreadsheet copy and CSV include only filtered entries. These exports do not restore the schema.
+
+Items open the inventory tracker with optional Google sync. Columns X–Z hold category, registration photo link and asset details. Back up older sheets before editing. Currency and other loan ledgers exchange signed files manually between two browser profiles. Compare device codes with the other party independently. Signatures show key continuity only. There is no payment processing, automatic message delivery or central conflict resolution. Clearing site data removes the local signing key.

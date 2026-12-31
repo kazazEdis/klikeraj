@@ -1,5 +1,7 @@
+import {modelKey} from './models';
 import {uid, isObject} from '../model';
 import {
+  assetText,
   validateRegister,
   validDetails,
   validMedia,
@@ -50,6 +52,9 @@ export const columns = [
   'Expected return',
   'Recorded by',
   'Hold reason',
+  'Category',
+  'Registration photo URL',
+  'Asset details JSON',
 ];
 export function tableRows(
   rows: Version[],
@@ -88,6 +93,11 @@ export function tableRows(
       v.expected ?? '',
       v.actor ?? '',
       v.reason ?? '',
+      v.category ?? '',
+      v.cover
+        ? 'https://drive.google.com/file/d/' + files[v.cover] + '/view'
+        : '',
+      assetText(v.asset),
     ]),
   ];
 }
@@ -102,8 +112,26 @@ function append(
   const last = rows.find((v) => v.tag === tool.tag && !v.until);
   const from = check?.time ?? time;
   if (last) last.until = from;
+  const asset = {...tool.asset};
+  for (const [field, key] of [
+    ['model', 'modelId'],
+    ['category', 'categoryId'],
+    ['site', 'locationId'],
+  ] as const) {
+    const value = tool[field];
+    if (!value) continue;
+    const known = rows.find(
+      (row) => modelKey(row[field] ?? '') === modelKey(value),
+    );
+    asset[key] = known?.asset?.[key] ?? known?.id ?? asset[key] ?? uid();
+  }
+  if (person) {
+    const known = rows.find((row) => modelKey(row.person) === modelKey(person));
+    asset.personId = known?.asset?.personId ?? known?.id ?? uid();
+  } else delete asset.personId;
   rows.push({
     ...tool,
+    asset,
     id: uid(),
     event,
     person,
@@ -152,6 +180,9 @@ export function evolve(prev: State, next: State) {
       if (!returned?.back) throw Error('Missing return inspection');
       append(rows, tool, 'Return', '', returned.back);
     } else if (
+      prior.cover !== tool.cover ||
+      prior.category !== tool.category ||
+      assetText(prior.asset) !== assetText(tool.asset) ||
       prior.reason !== tool.reason ||
       prior.site !== tool.site ||
       prior.serviced !== tool.serviced ||
@@ -253,9 +284,36 @@ export function project(input: unknown) {
   }
   const tools = Array.from(
     last.values(),
-    ({tag, model, serial, hold, reason, until, site, serviced, due, cost}) => {
+    ({
+      tag,
+      model,
+      serial,
+      hold,
+      reason,
+      until,
+      site,
+      serviced,
+      due,
+      cost,
+      category,
+      cover,
+      asset,
+    }) => {
       if (until) throw Error();
-      return {tag, model, serial, hold, reason, site, serviced, due, cost};
+      return {
+        tag,
+        model,
+        serial,
+        hold,
+        reason,
+        site,
+        serviced,
+        due,
+        cost,
+        category,
+        cover,
+        asset,
+      };
     },
   );
   return {...validateRegister({tools, loans}), rows};

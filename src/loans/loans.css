@@ -1,0 +1,108 @@
+.loans {
+  max-width: 680px;
+  margin: 26px auto;
+  overflow-wrap: anywhere;
+}
+.loans fieldset,
+.loans article,
+.loans details[open] {
+  min-width: 0;
+  display: grid;
+  gap: 14px;
+  padding: 18px;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: var(--paper);
+  margin: 18px 0;
+}
+.loans fieldset {
+  grid-template-columns: minmax(0, 1fr);
+}
+.loans h1 {
+  font-size: clamp(26px, 5vw, 42px);
+  letter-spacing: -0.04em;
+}
+.loans details,
+.loans summary {
+  cursor: pointer;
+  line-height: 1.55;
+}
+.loans details[open] {
+  margin: 0;
+  background: var(--bg);
+}
+.loans summary {
+  font-weight: 650;
+}
+.loans li small {
+  display: block;
+}
+.loan-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.loan-actions button {
+  flex: auto;
+  min-height: 44px;
+}
+.loan-actions [aria-pressed='true'] {
+  color: var(--paper);
+  background: var(--ink);
+}
+.loans input,
+.loans select,
+.loans textarea {
+  width: 100%;
+  min-width: 0;
+}
+.loans small {
+  line-height: 1.45;
+}
+.ledger-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr));
+  gap: 12px;
+  margin: 24px 0;
+}
+.ledger-list button,
+.ledger-create {
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  padding: 22px;
+  display: grid;
+  gap: 14px;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.ledger-list button:hover {
+  border-color: var(--ink);
+}
+.ledger-list b {
+  font-size: 20px;
+}
+.loans > .row {
+  flex-wrap: wrap;
+}
+.field-box {
+  display: grid;
+  gap: 12px;
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 18px;
+  min-width: 0;
+}
+.loans input[type='checkbox'] {
+  width: auto;
+}
+.field-box .loan-actions {
+  align-items: center;
+}
+.loans label {
+  display: block;
+  min-width: 0;
+}
+.loans label input,
+.loans label select {
+  margin-top: 5px;
+}
