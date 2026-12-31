@@ -886,6 +886,7 @@
   "Changes saved only in this browser are not in the shared inventory. Replace them? A backup will download first.": "Promjene spremljene samo u ovom pregledniku nisu u zajedničkom inventaru. Zamijeniti ih? Prvo se preuzima sigurnosna kopija.",
   "Open an inventory I already share": "Otvori inventar koji već dijelim",
   "No shared inventory was found in this Google account.": "Na ovom Google računu nema zajedničkog inventara.",
+  "This inventory was moved to another place. Choose Stop sharing here, then open it in its new place.": "Ovaj je inventar premješten na drugo mjesto. Ovdje odaberi Prestani dijeliti, a zatim ga otvori na novom mjestu.",
   "Shared with coworkers": "Dijeli se sa suradnicima",
   "Last changed": "Zadnja promjena",
   "Unlink this device only if the shared file is gone. Coworkers with access could still save there. The items stay in this browser. Continue?": "Odspoji ovaj uređaj samo ako zajednička datoteka više ne postoji. Suradnici s pristupom i dalje bi mogli spremati u nju. Predmeti ostaju u ovom pregledniku. Nastaviti?",

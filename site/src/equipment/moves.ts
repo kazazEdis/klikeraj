@@ -1,13 +1,15 @@
 import {request} from '../google';
 import {isObject} from '../model';
 import {fileAt, listAccess, packed, type Resources} from './access';
-import {erase} from './file';
+import {change, erase, head, isRetired, retire} from './file';
 import {reconcile} from './reconcile';
 import type {Version} from './history';
 import type {Link, State} from './register';
 import {missing, storeOf} from './shared';
 
 type Linked = State & {link: Link};
+const title = 'Klikeraj – ';
+const ending = '.json.gz';
 // Until it passed its test with two real accounts, only an address with
 // ?sharedfile offers to share an inventory through a file in Drive.
 export const fileOffered = new URLSearchParams(location.search).has(
@@ -32,40 +34,59 @@ async function leaving(token: string, data: State) {
     if (now.link.count !== link.count) throw Error('Conflict');
     ({version} = now.link);
   }
+  // From here on nobody can save in an old file. Sheets have no such mark.
   return async () => {
-    if ((await store.version(token, link.id)) !== version)
-      throw Error('Conflict');
+    if (link.place) await retire(token, link.id, true);
+    const now = link.place
+      ? (await head(token, link.id)).sum
+      : await store.version(token, link.id);
+    if (now !== version) throw Error('Conflict');
   };
 }
-// Removes a new file that nobody knows yet. A new sheet is left for its owner.
-export async function discard(token: string, link?: Link) {
+// Takes back a move that did not finish. Nobody knows the new file yet. A new
+// sheet is left for its owner.
+export async function undo(token: string, old?: Link, link?: Link) {
+  if (old?.place) await retire(token, old.id, false).catch(() => {});
   if (link?.place)
     for (const id of [link.id, link.folder])
       await erase(token, id).catch(() => {});
 }
-// Copies the inventory to a new place. The old one stays as it is. The result
-// still has to be saved in this browser.
+// Copies the inventory to a new place. The old one stays as it is, but an old
+// file is closed. The result still has to be saved in this browser.
 export async function move(
   token: string,
   data: State,
   place?: 'file',
+  name?: string,
 ): Promise<State> {
-  const unchanged = await leaving(token, data);
+  const close = await leaving(token, data);
   const link = await storeOf({place}).publish(token, {
     ...data,
     link: undefined,
   });
   try {
-    await unchanged();
+    if (place && name)
+      await change(token, link.id, {name: title + name + ending});
+    await close();
   } catch (e) {
-    await discard(token, link);
+    await undo(token, data.link, link);
     throw e;
   }
   return {...data, link, dirty: false};
 }
 // Back to the owner's personal sync, which merges and needs no shared place.
 export async function stopSharing(token: string, data: State): Promise<State> {
-  await leaving(token, data);
+  const {link} = data;
+  // Another browser may have closed the file already.
+  if (!link?.place || !(await head(token, link.id)).retired) {
+    const close = await leaving(token, data);
+    try {
+      await close();
+    } catch (e) {
+      await undo(token, link);
+      throw e;
+    }
+  }
   return {...data, link: undefined, dirty: true};
 }
 
@@ -90,6 +111,8 @@ export async function catchUp(token: string, data: Linked) {
     {...data, link: copied(data, data.link, remote)},
     remote,
   );
+  // Histories only grow. A shorter one must not replace this one.
+  if (state && missing(data, state)) throw Error('Conflict');
   return state && {state, photos: remote.photos};
 }
 // Names the photo files of rows that arrived in the shared inventory. A move
@@ -133,7 +156,7 @@ export async function openAt(token: string, data: State, address: string) {
 export async function sharedFiles(token: string) {
   const query = new URLSearchParams({
     q: `mimeType='${packed}' and 'me' in owners and trashed=false`,
-    fields: 'files(id,name,modifiedTime,shared)',
+    fields: 'files(id,name,modifiedTime,shared,appProperties)',
     orderBy: 'modifiedTime desc',
     pageSize: '100',
   });
@@ -141,14 +164,13 @@ export async function sharedFiles(token: string) {
     await request(token, 'https://www.googleapis.com/drive/v3/files?' + query)
   ).json();
   if (!isObject(found) || !Array.isArray(found.files)) throw Error('Response');
-  return (
-    found.files as {
-      id: string;
-      name: string;
-      modifiedTime: string;
-      shared: boolean;
-    }[]
-  )
-    .filter((x) => !x.name.includes('save check'))
-    .map(({id, modifiedTime, shared}) => ({id, modifiedTime, shared}));
+  type Found = {id: string; name: string; modifiedTime: string};
+  return (found.files as (Found & {shared: boolean; appProperties?: object})[])
+    .filter(
+      (x) => !isRetired(x.appProperties) && !x.name.includes('save check'),
+    )
+    .map(({id, name, modifiedTime, shared}) => ({
+      ...{id, modifiedTime, shared},
+      name: name.replace(title, '').replace(ending, ''),
+    }));
 }

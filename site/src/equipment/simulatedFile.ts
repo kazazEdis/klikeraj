@@ -100,8 +100,8 @@ export class SimulatedFile {
       return Response.json({
         files: [...this.files]
           .filter(([, x]) => x.owner === who && x.mimeType.endsWith('gzip'))
-          .map(([id, {name, editors}]) => ({
-            ...{id, name, shared: editors.size > 0},
+          .map(([id, {name, editors, properties}]) => ({
+            ...{id, name, shared: editors.size > 0, appProperties: properties},
             modifiedTime: '2027-01-02T08:00:00.000Z',
           })),
       });
@@ -133,7 +133,8 @@ export class SimulatedFile {
       return new Response(null, {status: 204});
     }
     if (method === 'PATCH') {
-      const {appProperties, writersCanShare} = JSON.parse(String(body));
+      const {appProperties, writersCanShare, name} = JSON.parse(String(body));
+      if (name) file.name = name;
       for (const [key, value] of Object.entries(appProperties ?? {}))
         if (value === null) delete file.properties[key];
         else file.properties[key] = String(value);

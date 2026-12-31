@@ -6,7 +6,7 @@ import {addressOf, fileAt} from './access';
 import {movedTo} from './DrivePanels';
 import {inventoryId} from './inventories';
 import {client, configured, loadGoogle, signIn} from './google';
-import {discard, move, openAt, sharedFiles, stopSharing} from './moves';
+import {undo, move, openAt, sharedFiles, stopSharing} from './moves';
 import type {State} from './register';
 import {backup, readState} from './storage';
 import type {Actions} from './Transactions';
@@ -31,6 +31,8 @@ export const fileTexts = {
     'The shared file is not available. Check the account you logged in with.',
   'Not synced':
     'Could not get the latest changes from your other devices. Check your connection and the login at the top, and try again.',
+  Moved:
+    'This inventory was moved to another place. Choose Stop sharing here, then open it in its new place.',
   Newer:
     'Newer changes arrived from your other device. Close this window, check them and try again.',
 };
@@ -105,11 +107,14 @@ function Open({
   address,
   label,
   primary,
+  other,
 }: Actions & {
   token: string;
   address: string;
   label: string;
   primary?: boolean;
+  // Another inventory than this browser has, so the other devices come first.
+  other?: boolean;
 }) {
   const {t} = useLocale();
   return (
@@ -118,6 +123,7 @@ function Open({
       onClick={() =>
         run(
           async () => {
+            if (other) await settled(data);
             const {state, photos, loses} = await openAt(token, data, address);
             if (loses) {
               if (
@@ -143,7 +149,7 @@ function Open({
 }
 
 // Starts sharing: from this browser, from the owner's Drive or from a sheet.
-export function ShareFile(props: Actions & Session) {
+export function ShareFile(props: Actions & Session & {name: string}) {
   const {data, run, commit, token} = props;
   const {t, lang} = useLocale();
   const [files, list] = useState<Awaited<ReturnType<typeof sharedFiles>>>();
@@ -152,11 +158,11 @@ export function ShareFile(props: Actions & Session) {
     if (sheet && !confirm(t('Move this inventory from the sheet to a file?')))
       return;
     await settled(data);
-    const next: State = await move(token, data, 'file');
+    const next: State = await move(token, data, 'file', props.name);
     try {
       await commit(next);
     } catch (e) {
-      await discard(token, next.link);
+      await undo(token, data.link, next.link);
       throw e;
     }
   }
@@ -210,9 +216,12 @@ export function ShareFile(props: Actions & Session) {
           {files?.map((x) => (
             <Open
               key={x.id}
+              other
               {...props}
               address={addressOf({id: x.id, place: 'file'})}
               label={
+                x.name +
+                ' · ' +
                 t('Last changed') +
                 ' ' +
                 new Date(x.modifiedTime).toLocaleString(lang) +
@@ -280,6 +289,16 @@ export function SharedFile({
       </>
     );
   if (!link) return null;
+  // The old file stays closed only if this browser keeps the result.
+  async function close(leave: () => Promise<State>) {
+    const next = await leave();
+    try {
+      await commit(next);
+    } catch (e) {
+      await undo(token, link);
+      throw e;
+    }
+  }
   return (
     <>
       <p>
@@ -319,7 +338,7 @@ export function SharedFile({
                 )
                   return;
                 await settled(data);
-                await commit(await move(token, data));
+                await close(() => move(token, data));
               },
               moveFailed,
               fileTexts,
@@ -342,7 +361,7 @@ export function SharedFile({
               )
                 return;
               await settled(data, true);
-              await commit(await stopSharing(token, data));
+              await close(() => stopSharing(token, data));
             },
             moveFailed,
             fileTexts,

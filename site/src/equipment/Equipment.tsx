@@ -268,18 +268,24 @@ function PersonalEquipment({
         expire();
         return;
       }
-      if (reason === '404' && (await sheetMissing(token, link.id)) && refuse())
+      if (
+        reason === '404' &&
+        (await sheetMissing(token, link.id)) &&
+        refuse(link.place ? fileTexts['404'] : undefined)
+      )
         return;
       setSyncError(
         reason === 'Same item'
           ? sameItem
-          : reason === 'Conflict'
-            ? link.place
-              ? fileTexts.Conflict
-              : 'The sheet changed. Back up your work and load the latest sheet.'
-            : reason === 'Paused'
-              ? pausedNote
-              : 'Sync paused. Check your connection or sign in again.',
+          : reason === 'Moved'
+            ? fileTexts.Moved
+            : reason === 'Conflict'
+              ? link.place
+                ? fileTexts.Conflict
+                : 'The sheet changed. Back up your work and load the latest sheet.'
+              : reason === 'Paused'
+                ? pausedNote
+                : 'Sync paused. Check your connection or sign in again.',
       );
     } finally {
       locked.current = false;
@@ -926,7 +932,11 @@ function PersonalEquipment({
                 (data.link && token ? (
                   <AccessPanel link={data.link} token={token} run={run} />
                 ) : fileOffered && !data.link && !moved ? (
-                  <ShareFile {...props} {...{token, setToken, hint}} />
+                  <ShareFile
+                    {...props}
+                    {...{token, setToken, hint}}
+                    name={registerName}
+                  />
                 ) : inFile ? (
                   <SharedFile
                     {...props}
@@ -975,7 +985,11 @@ function PersonalEquipment({
                     data.link &&
                     !inFile &&
                     moved === undefined && (
-                      <ShareFile {...props} {...{token, setToken, hint}} />
+                      <ShareFile
+                        {...props}
+                        {...{token, setToken, hint}}
+                        name={registerName}
+                      />
                     )}
                   {!inFile && (
                     <Sheets

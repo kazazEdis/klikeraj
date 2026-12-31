@@ -2,7 +2,7 @@ import {beforeEach, expect, test, vi} from 'vitest';
 import {addressOf, fileAt, invite, revoke} from './access';
 import {erase} from './file';
 import {upgrade, project} from './history';
-import {catchUp, move, openAt, sharedFiles, stopSharing} from './moves';
+import {catchUp, move, openAt, sharedFiles, stopSharing, undo} from './moves';
 import {
   empty,
   handoff,
@@ -99,6 +99,45 @@ test('an inventory moves to a file, to a sheet and back with its history', async
     (await openAt(token, {...empty, rows: []}, addressOf(third.link))).loses,
   ).toBe(false);
   expect(state.rows!.map((x) => x.id)).toEqual(lent.rows!.map((x) => x.id));
+});
+test('nobody can save in a file that the inventory left', async () => {
+  const shared = await move(token, own, 'file');
+  const link = shared.link!;
+  const other = await pending(shared, '1');
+  for (const leave of [stopSharing, move]) {
+    await leave(token, shared);
+    await expect(storeOf(link).publish(token, other)).rejects.toThrow('Moved');
+    await expect(openAt(token, empty, addressOf(link))).rejects.toThrow(
+      'Moved',
+    );
+    await expect(move(token, shared)).rejects.toThrow('Moved');
+    expect(await sharedFiles(token)).toEqual([]);
+    // The other browser can leave too, with its pending change.
+    expect((await stopSharing(token, other)).dirty).toBe(true);
+    // The browser could not save the result.
+    await undo(token, link);
+  }
+  // A handoff arrives just before the file closes.
+  const plain = globalThis.fetch;
+  let late = true;
+  vi.stubGlobal('fetch', async (url: string, options?: RequestInit) => {
+    if (late && String(options?.body).includes('Retired')) {
+      late = false;
+      await storeOf(link).publish(token, other);
+    }
+    return plain(url, options);
+  });
+  await expect(stopSharing(token, shared)).rejects.toThrow('Conflict');
+  expect(await read(link)).toEqual(['1:Ivo']);
+});
+test('an unchanged item saved again does not hide a lost handoff', async () => {
+  const shared = await move(token, own, 'file');
+  const link = shared.link!;
+  const old = file.files.get(link.id)!.body;
+  const next = await pending(shared, '1');
+  const saved = {...next, link: await storeOf(link).publish(token, next)};
+  file.files.get(link.id)!.body = old;
+  await expect(catchUp(token, saved)).rejects.toThrow('Conflict');
 });
 test('nothing moves while coworkers can still save in the old place', async () => {
   const shared = await move(token, own, 'file');
@@ -207,9 +246,9 @@ test('a handoff that reached only the old place is not dropped quietly', async (
     ).toBe(true);
 });
 test('the owner can find a shared inventory again', async () => {
-  const {link} = await move(token, own, 'file');
-  expect((await sharedFiles(token)).map((x) => [x.id, x.shared])).toEqual([
-    [link!.id, false],
+  const {link} = await move(token, own, 'file', 'Tools');
+  expect((await sharedFiles(token)).map((x) => [x.id, x.name])).toEqual([
+    [link!.id, 'Tools'],
   ]);
   expect(await sharedFiles(guest)).toEqual([]);
 });

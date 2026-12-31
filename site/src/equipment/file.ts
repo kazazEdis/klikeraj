@@ -21,6 +21,8 @@ const files = 'https://www.googleapis.com/drive/v3/files';
 // Only the older interface refuses a save based on an outdated version.
 const older = 'https://www.googleapis.com/drive/v2/files';
 const paused = 'klikerajPaused';
+// The inventory was moved or is no longer shared. Nobody may save here again.
+const retired = 'klikerajRetired';
 
 function squeeze(
   content: BodyInit,
@@ -68,12 +70,15 @@ export async function head(token: string, id: string) {
     !data.sha256Checksum
   )
     throw Error('Response');
+  const {properties} = data;
+  const has = (key: string) =>
+    Array.isArray(properties) &&
+    properties.some((x) => x?.key === key && x.value === '1');
   return {
     etag: data.etag,
     sum: data.sha256Checksum,
-    paused:
-      Array.isArray(data.properties) &&
-      data.properties.some((x) => x?.key === paused && x.value === '1'),
+    paused: has(paused),
+    retired: has(retired),
   };
 }
 // Answers false when someone else has saved since `etag` was read.
@@ -134,14 +139,20 @@ export async function savesAreSafe(token: string) {
     await erase(token, id).catch(() => {});
   }
 }
-export async function pause(token: string, id: string, value: boolean) {
+export const pause = (token: string, id: string, value: boolean) =>
+  change(token, id, {appProperties: {[paused]: value ? '1' : null}});
+export const retire = (token: string, id: string, value: boolean) =>
+  change(token, id, {appProperties: {[retired]: value ? '1' : null}});
+export const isRetired = (properties: unknown) =>
+  isObject(properties) && properties[retired] === '1';
+export async function change(token: string, id: string, body: object) {
   const response = await fetch(files + '/' + id + '?fields=id', {
     method: 'PATCH',
     headers: {
       Authorization: 'Bearer ' + token,
       'Content-Type': 'application/json',
     },
-    body: JSON.stringify({appProperties: {[paused]: value ? '1' : null}}),
+    body: JSON.stringify(body),
     signal: AbortSignal.timeout(30000),
   });
   if (!response.ok) throw Error(String(response.status));
@@ -149,7 +160,11 @@ export async function pause(token: string, id: string, value: boolean) {
 
 export const file: Store = {
   attempts: 10,
-  version: async (token, id) => (await head(token, id)).sum,
+  // A retired file counts as changed, so that every browser looks at it.
+  version: async (token, id) => {
+    const now = await head(token, id);
+    return (now.retired ? retired : '') + now.sum;
+  },
   async check(token, link) {
     const key = 'klikeraj-save-check/' + link.id;
     const today = new Date().toISOString().slice(0, 10);
@@ -167,7 +182,9 @@ export const file: Store = {
     // Drive can return an old copy for a moment. Using it would undo a change.
     for (let attempt = 0; attempt < 4 && !content; attempt++) {
       if (attempt) await wait(300 * 2 ** attempt * Math.random());
-      ({sum} = await head(token, id));
+      const now = await head(token, id);
+      if (now.retired) throw Error('Moved');
+      ({sum} = now);
       const response = await request(token, files + '/' + id + '?alt=media');
       const found = await response.arrayBuffer();
       if ((await digest(new Blob([found]))) === sum) content = found;
@@ -240,6 +257,7 @@ export const file: Store = {
 };
 async function current(token: string, id: string, version: string) {
   const now = await head(token, id);
+  if (now.retired) throw Error('Moved');
   if (now.paused) throw Error('Paused');
   if (now.sum !== version) throw Error('Conflict');
   return now.etag;

@@ -58,12 +58,12 @@ export function useOwnerSession() {
     end('Google session expired. Sign in again.');
   }
   // Returns false when the session is not the shared one.
-  function refuse() {
+  function refuse(
+    reason = 'Your Google login cannot open this sheet. Log in with the account that owns it.',
+  ) {
     if (own || !login.token) return false;
     setRefused(login.token);
-    explain(
-      'Your Google login cannot open this sheet. Log in with the account that owns it.',
-    );
+    explain(reason);
     return true;
   }
   useEffect(() => {
