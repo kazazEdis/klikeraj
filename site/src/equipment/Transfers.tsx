@@ -1,3 +1,4 @@
+import type {OwnerSession} from './useOwnerSession';
 import {ModelReview} from './ModelReview';
 import {reviewModels, modelKey, modelSummary} from './models';
 import {selectResource, pickerEnabled} from './picker';
@@ -151,7 +152,17 @@ export function Sheets({
   commit,
   token,
   setToken,
-}: Actions & {token: string; setToken: (token: string) => void}) {
+  hint,
+  drive,
+  suggested = '',
+}: Actions & {
+  token: string;
+  setToken: (token: string) => void;
+  hint: OwnerSession['hint'];
+  // The inventory can live in the user's Drive folder instead.
+  drive: boolean;
+  suggested?: string;
+}) {
   const {t, lang} = useLocale();
   const [status, setStatus] = useState<'loading' | 'ready' | 'failed'>(
     'loading',
@@ -171,8 +182,9 @@ export function Sheets({
       active = false;
     };
   }, [token, status]);
-  const url = data.link
-    ? 'https://docs.google.com/spreadsheets/d/' + data.link.id + '/edit'
+  const target = data.link?.id || suggested;
+  const url = target
+    ? 'https://docs.google.com/spreadsheets/d/' + target + '/edit'
     : '';
   const [source, setSource] = useState(url);
   async function pick(id = '') {
@@ -279,7 +291,10 @@ export function Sheets({
               className="primary"
               onClick={() =>
                 run(async () => {
-                  setToken(await signIn(client, !!data.link));
+                  const {resume, account} = hint();
+                  setToken(
+                    await signIn(client, !!data.link && resume, account),
+                  );
                 }, 'Sign-in failed or cancelled. Allow pop-ups and try again.')
               }
             >
@@ -390,7 +405,33 @@ export function Sheets({
           </button>
         </>
       )}
-      {data.link && (
+      {data.link && drive && token && (
+        <>
+          <button
+            onClick={() =>
+              run(async () => {
+                if (
+                  !confirm(
+                    t(
+                      'Keep this inventory in your Drive folder instead of the sheet? The sheet stays as it is, but it no longer updates. Changes that coworkers make there will not appear here.',
+                    ),
+                  )
+                )
+                  return;
+                // Take the latest handoffs along.
+                await checkVersion(token, data.link!);
+                await commit({...data, link: undefined, dirty: true});
+              }, 'The sheet has newer changes. Choose Refresh and try again.')
+            }
+          >
+            {t('Move to my Google Drive')}
+          </button>
+          <small>
+            {t('For an inventory that only you use, on any of your devices.')}
+          </small>
+        </>
+      )}
+      {data.link && !(drive && token) && (
         <button
           onClick={() =>
             run(() => commit({...data, link: undefined, dirty: true}))

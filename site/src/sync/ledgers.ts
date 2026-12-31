@@ -9,6 +9,7 @@ import {
 } from '../loans/ledger';
 import type {Book, Entry} from '../loans/workflow';
 import type {Drive, File} from './drive';
+import type {KnownInventory} from './inventories';
 import {arrange, merge, same, type Clash} from './merge';
 
 export const stateKey = 'klikeraj-drive-sync-v1';
@@ -24,12 +25,13 @@ export interface SyncState {
   // What this browser last had in common with Drive, by ledger ID.
   ledgers: Record<string, Known>;
   clashes: Record<string, Clash[]>;
+  inventories?: Record<string, KnownInventory>;
 }
 export const readState = () => read<SyncState>(stateKey);
 
 const format = 'klikeraj-drive-ledger-v1';
 const placeholder = /^drive-photo:([a-f0-9]{64})$/;
-async function digest(text: string) {
+export async function digest(text: string) {
   const bytes = await crypto.subtle.digest(
     'SHA-256',
     new TextEncoder().encode(text),
@@ -38,12 +40,12 @@ async function digest(text: string) {
     x.toString(16).padStart(2, '0'),
   ).join('');
 }
-function toBlob(url: string) {
+export function toBlob(url: string) {
   const [head, data] = url.split(',');
   const bytes = Uint8Array.from(atob(data), (c) => c.charCodeAt(0));
   return new Blob([bytes], {type: head.slice(5, head.indexOf(';'))});
 }
-async function toBase64(blob: Blob) {
+export async function toBase64(blob: Blob) {
   const bytes = new Uint8Array(await blob.arrayBuffer());
   let text = '';
   for (let i = 0; i < bytes.length; i += 8192)

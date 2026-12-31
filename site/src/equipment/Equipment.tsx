@@ -13,14 +13,19 @@ import Team from './Team';
 import {AccessPanel} from './AccessPanel';
 import {Labels, Scanner, Report, Directory, decodeTag} from './Field';
 import {publish, pull, client, configured, loadGoogle, signIn} from './google';
-import {sessionRejected} from './session';
+import {sessionRejected, sheetMissing} from './session';
+import {pauseInventory} from '../login';
+import {onSave} from '../records';
+import {DriveStatus} from '../sync/DriveStatus';
+import {schedule, useDrive} from '../sync/session';
+import {ItemClashes, Placement} from './DrivePanels';
 import {useEffect, useRef, useState} from 'react';
 import {useLocale} from '../locale';
 import Icon from '../Icon';
 import {localDay} from '../model';
 import {useUnsaved} from '../unsaved';
 import {photoKeys, openLoans, type State, type Tool} from './register';
-import {readState, save, type Photos} from './storage';
+import {inventoryKey, readState, save, type Photos} from './storage';
 import {ToolForm, Inspect, Log} from './Transactions';
 import {Sheets, Files} from './Transfers';
 import './equipment.css';
@@ -62,6 +67,8 @@ function PersonalEquipment({
   updateToken,
   sessionMessage,
   expire,
+  refuse,
+  hint,
 }: OwnerSession) {
   const {t, lang} = useLocale();
   const [data, set] = useState<State>();
@@ -85,6 +92,7 @@ function PersonalEquipment({
       panel.title,
     );
   const unsaved = useUnsaved(typing, t('Discard what you typed?'));
+  const drive = useDrive();
   const [busy, wait] = useState(false);
   const [error, fail] = useState('');
   const [ready, setReady] = useState(false);
@@ -150,6 +158,19 @@ function PersonalEquipment({
   useEffect(() => {
     if (panel) ref.current?.showModal();
   }, [panel]);
+  // The Drive sync or another tab saved this inventory.
+  useEffect(
+    () =>
+      onSave((key) => {
+        if (key === inventoryKey(inventoryId) && !demo)
+          readState()
+            .then((latest) =>
+              set((now) => (now?.revision === latest.revision ? now : latest)),
+            )
+            .catch(() => {});
+      }),
+    [],
+  );
   const [syncing, sync] = useState(false);
   const [backupError, backupFailed] = useState(false);
   const [syncError, setSyncError] = useState('');
@@ -215,6 +236,12 @@ function PersonalEquipment({
         expire();
         return;
       }
+      if (
+        reason === '404' &&
+        (await sheetMissing(token, link.id)) &&
+        refuse()
+      )
+        return;
       setSyncError(
         reason === 'Conflict'
           ? 'The sheet changed. Back up your work and load the latest sheet.'
@@ -234,6 +261,12 @@ function PersonalEquipment({
     if (token && data?.link && (!panel || panel.title === 'Google Sheets'))
       void refresh();
   }, [token, data !== undefined]);
+  // The header shows one status for everything the login syncs.
+  const paused = !!data?.link && (!token || !!syncError);
+  useEffect(() => {
+    pauseInventory(paused);
+    return () => pauseInventory(false);
+  }, [paused]);
   function close() {
     show(undefined);
     fail('');
@@ -370,7 +403,7 @@ function PersonalEquipment({
             ← {t('Ledgers')}
           </a>
           <h1>{registerName}</h1>
-          {!data.link && !demo && (
+          {!data.link && !demo && !drive.account && (
             <small role="status">{t('Saved on this device')}</small>
           )}
         </div>
@@ -388,13 +421,15 @@ function PersonalEquipment({
                 <Icon name="export" />
                 {t('Import & export')}
               </button>
-              <button
-                disabled={syncing}
-                onClick={() => show({title: 'Google Sheets'})}
-              >
-                <Icon name="sheet" />
-                {t('Google Sheets')}
-              </button>
+              {(data.link || !drive.account) && (
+                <button
+                  disabled={syncing}
+                  onClick={() => show({title: 'Google Sheets'})}
+                >
+                  <Icon name="sheet" />
+                  {t('Google Sheets')}
+                </button>
+              )}
             </>
           )}
           {!!data.tools.length && (
@@ -436,6 +471,26 @@ function PersonalEquipment({
           )}
         </small>
       )}
+      {!demo && !data.link && <DriveStatus />}
+      {!demo && (
+        <Placement
+          link={data.link?.id ?? ''}
+          known={drive.inventories[inventoryId]}
+          open={() => show({title: 'Google Sheets'})}
+        />
+      )}
+      {!demo && !data.link && (
+        <ItemClashes
+          data={data}
+          busy={busy || drive.busy}
+          choose={(next, shared) =>
+            run(async () => {
+              set(await save(current, next, undefined, shared));
+              schedule(0);
+            })
+          }
+        />
+      )}
       {data.link && (
         <SyncStatus
           link={data.link}
@@ -452,7 +507,8 @@ function PersonalEquipment({
             if (token) void refresh();
             else if (ready) {
               wait(true);
-              signIn(client, true)
+              const {resume, account} = hint();
+              signIn(client, resume, account)
                 .then(setToken)
                 .catch(() => show({title: 'Google Sheets'}))
                 .finally(() => wait(false));
@@ -821,7 +877,9 @@ function PersonalEquipment({
                   <>
                     <p>
                       {t(
-                        'Connect your register to Google Sheets, then open Share to manage employee access.',
+                        drive.account && !data.link
+                          ? 'To work with coworkers, move this inventory to a Google Sheet. It then syncs through the sheet instead of your Drive folder.'
+                          : 'Connect your register to Google Sheets, then open Share to manage employee access.',
                       )}
                     </p>
                     <button
@@ -846,7 +904,14 @@ function PersonalEquipment({
                       refresh={() => void refresh()}
                     />
                   )}
-                  <Sheets {...props} token={token} setToken={setToken} />
+                  <Sheets
+                    {...props}
+                    token={token}
+                    setToken={setToken}
+                    hint={hint}
+                    drive={!!drive.account}
+                    suggested={drive.inventories[inventoryId]?.sheet}
+                  />
                 </>
               )}
             </fieldset>

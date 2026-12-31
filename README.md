@@ -64,7 +64,7 @@ With a mouse, drag any part of a counter, ledger or board except the plus and mi
 
 ## Logging in with Google Drive
 
-**Log in** in the header connects the user's own Google Drive. Klikeraj has no accounts or database of its own. Custom ledgers, their history and photos are copied to a Klikeraj folder there and combined across devices. Counters, signed loans and inventories are not included. The button appears at an address with `?drive`, for example `/ledgers/?drive`, and stays for a browser that has logged in. It uses the same `VITE_GOOGLE_CLIENT_ID` as the [inventory](docs/inventory.md). See the [decision](docs/decisions/0002-sync-through-the-users-google-drive.md).
+**Log in** in the header connects the user's own Google Drive. Klikeraj has no accounts or database of its own. Custom ledgers and inventories, with their history and photos, are copied to a Klikeraj folder there and combined across devices. An inventory linked to a Google Sheet stays there for work with coworkers and uses the same login. Counters and signed loans are not included. An address with `?drive`, for example `/ledgers/?drive`, opens the login. The button then stays in that browser. It uses the same `VITE_GOOGLE_CLIENT_ID` as the [inventory](docs/inventory.md). See the [decision](docs/decisions/0002-sync-through-the-users-google-drive.md).
 
 The user logs in again after a reload or about an hour. Changes made meanwhile stay in the browser. When two devices changed the same entry, the ledger shows both versions and asks which one to keep. Logging out can also remove the synced ledgers from a shared computer.
 

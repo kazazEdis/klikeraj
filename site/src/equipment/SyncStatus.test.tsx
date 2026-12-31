@@ -48,7 +48,7 @@ it('distinguishes successful checks from offline, paused and signed-out states',
   expect(view.container.textContent).toContain('Pending changes 2');
   expect(view.getByRole('button').hasAttribute('disabled')).toBe(true);
   view.rerender(<SyncStatus {...props} signedIn={false} />);
-  expect(view.getByRole('button').textContent).toContain('Sign in');
+  expect(view.getByRole('button').textContent).toContain('Log in');
 });
 
 it('invalidates an edit only when the chosen tool or register changed', () => {

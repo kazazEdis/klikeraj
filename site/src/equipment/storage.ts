@@ -1,17 +1,30 @@
-import {demo, namespace} from './inventories';
+import {demo, inventoryId} from './inventories';
+import {restored, type Shared} from './branches';
+import {announce} from '../records';
 import {project, evolve, upgrade, type Version} from './history';
-import {createStore, get, promisifyRequest} from 'idb-keyval';
+import {clear, createStore, get, promisifyRequest} from 'idb-keyval';
 import {isObject, uid, download} from '../model';
 import {keepStorage} from '../persist';
 import {validPhoto} from '../photo';
 export {compress, validPhoto} from '../photo';
 import {empty, photoKeys, validateRegister, type State} from './register';
 
-const store = createStore('klikeraj-equipment' + namespace, 'records');
+export const inventoryKey = (id: string) =>
+  'klikeraj-equipment' + (id ? '-' + id : '');
+type Store = ReturnType<typeof createStore>;
+const stores = new Map<string, Store>();
+function storeOf(id: string) {
+  let found = stores.get(id);
+  if (!found) {
+    found = createStore(inventoryKey(id), 'records');
+    stores.set(id, found);
+  }
+  return found;
+}
 export type Photos = Map<string, string>;
 
 const samplePhotos = new Map<string, string>();
-export async function readState() {
+export async function readState(): Promise<State> {
   if (demo) {
     samplePhotos.clear();
     const tools = ['Camera', 'Tripod', 'Drill', 'Charger'].map((model, i) => ({
@@ -37,35 +50,54 @@ export async function readState() {
     ];
     return {...empty, ...project(upgrade({tools, loans}))};
   }
+  return openState(inventoryId);
+}
+// The sync reads every inventory, not only the one on screen.
+export async function openState(id: string): Promise<State> {
   const stored = await get<Omit<State, 'tools' | 'loans'> & {rows: Version[]}>(
     'state',
-    store,
+    storeOf(id),
   );
   if (stored?.rows) return {...stored, ...project(stored.rows)};
   const data = validateRegister(stored ?? empty);
   const revision = stored?.revision ?? '';
   return {...data, revision, dirty: true, link: undefined, rows: upgrade(data)};
 }
-export function readPhoto(key: string) {
-  if (demo) return Promise.resolve(samplePhotos.get(key));
-  return get<string>('photo/' + key, store);
+export function readPhoto(key: string, id = inventoryId) {
+  if (demo && id === inventoryId) return Promise.resolve(samplePhotos.get(key));
+  return get<string>('photo/' + key, storeOf(id));
 }
+const setAside = (shared?: Shared) =>
+  (shared?.aside ?? []).flatMap((chain) => photoKeys(project(chain)));
+export const allPhotos = (data: State) => [
+  ...new Set([...photoKeys(data), ...setAside(data.shared)]),
+];
 // Commit metadata and new photos together. Reject a stale tab inside the transaction.
 export async function save(
   previous: State,
   next: State,
   photos: Photos = new Map(),
+  merged?: Shared,
+  id = inventoryId,
 ) {
   validateRegister(next);
   const rows = evolve(previous, next);
-  const stored = {rows, revision: uid(), dirty: next.dirty, link: next.link};
+  const ids = new Set(rows.map((v) => v.id));
+  const replaced = previous.rows?.some((v) => !ids.has(v.id));
+  const stored = {
+    rows,
+    revision: uid(),
+    dirty: next.dirty,
+    link: next.link,
+    shared: merged ?? (replaced ? restored(previous.shared) : previous.shared),
+  };
   const updated = {...stored, ...project(rows)};
-  if (demo) {
+  if (demo && id === inventoryId) {
     for (const [key, value] of photos) samplePhotos.set(key, value);
     return updated;
   }
-  const keep = new Set(photoKeys(updated));
-  const history = await snapshots();
+  const keep = new Set(allPhotos(updated));
+  const history = await snapshots(id);
   const dropped: Snapshot[] = [];
   if (
     previous.rows?.length &&
@@ -84,12 +116,12 @@ export async function save(
       ])
         if (key) keep.add(key);
     }
-  await store('readwrite', async (db) => {
+  await storeOf(id)('readwrite', async (db) => {
     const current = await promisifyRequest<State | undefined>(db.get('state'));
     if ((current?.revision ?? '') !== previous.revision) throw Error('Stale');
     db.put(history, 'history');
     for (const key of [
-      ...photoKeys(previous),
+      ...allPhotos(previous),
       ...dropped.flatMap((item) => photoKeys(project(item.rows))),
     ]) {
       if (!keep.has(key)) db.delete('photo/' + key);
@@ -99,6 +131,7 @@ export async function save(
     await promisifyRequest(db.transaction);
   });
   keepStorage();
+  announce(inventoryKey(id));
   return updated;
 }
 
@@ -140,8 +173,12 @@ interface Snapshot {
   time: number;
   rows: Version[];
 }
-export async function snapshots() {
-  return (await get<Snapshot[]>('history', store)) ?? [];
+export async function snapshots(id = inventoryId) {
+  return (await get<Snapshot[]>('history', storeOf(id))) ?? [];
+}
+export async function erase(id: string) {
+  await clear(storeOf(id));
+  announce(inventoryKey(id));
 }
 export async function recovery(index: number) {
   const item = (await snapshots())[index];

@@ -2,12 +2,13 @@ import {isObject} from '../model';
 import {request} from '../google';
 
 // The files Klikeraj keeps in one visible folder of the user's own Drive.
-export type Kind = 'folder' | 'ledger' | 'photo';
+export type Kind = 'folder' | 'ledger' | 'inventory' | 'photo';
 export interface File {
   id: string;
   sum: string;
   trashed: boolean;
   kind: Kind;
+  // The ledger or inventory that the file belongs to.
   ledger: string;
   // The hash of a photo.
   hash: string;
@@ -34,7 +35,7 @@ export interface Drive {
 const files = 'https://www.googleapis.com/drive/v3/files';
 const mark = 'klikerajSync';
 const valid = /^[\w-]{10,150}$/;
-const kinds: Kind[] = ['folder', 'ledger', 'photo'];
+const kinds: Kind[] = ['folder', 'ledger', 'inventory', 'photo'];
 
 export function connect(token: string): Drive {
   async function send(url: string, method: string, body: object) {

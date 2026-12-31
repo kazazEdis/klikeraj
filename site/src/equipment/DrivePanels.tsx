@@ -1,0 +1,95 @@
+import {useLocale} from '../locale';
+import type {KnownInventory} from '../sync/inventories';
+import {conflicts, decide, fresh, type Shared} from './branches';
+import {project, type Version} from './history';
+import type {State} from './register';
+import '../sync/account.css';
+
+// Tells this browser when another device keeps the inventory elsewhere.
+export function Placement({
+  link,
+  known,
+  open,
+}: {
+  link: string;
+  known?: KnownInventory;
+  open: () => void;
+}) {
+  const {t} = useLocale();
+  if (!known?.placed || known.sheet === link) return null;
+  // The sync has not yet recorded a change made in this browser.
+  if (known.link !== link) return null;
+  return (
+    <div role="status" className="drive-status">
+      <span>
+        {t(
+          known.sheet
+            ? 'On another device you keep this inventory in a Google Sheet. Load the sheet here to see the same items.'
+            : 'On another device you moved this inventory to your Google Drive. Move it here too, or this browser will keep using the old sheet.',
+        )}
+      </span>
+      <div className="loan-actions">
+        <button onClick={open}>{t('Google Sheets')}</button>
+      </div>
+    </div>
+  );
+}
+
+// Asks once about each item that was changed on two devices.
+export function ItemClashes({
+  data,
+  busy,
+  choose,
+}: {
+  data: State;
+  busy: boolean;
+  choose: (next: State, shared: Shared) => void;
+}) {
+  const {t, lang} = useLocale();
+  const copy = {rows: data.rows ?? [], shared: data.shared ?? fresh};
+  const events = {
+    Issue: 'Checked out',
+    Return: 'Returned',
+    Edit: 'Edit item',
+    Register: 'Add item',
+  };
+  const line = (row: Version) =>
+    [
+      row.model,
+      t(events[row.event]),
+      row.person,
+      row.condition && t(row.condition),
+      row.note,
+      new Date(row.from).toLocaleString(lang, {
+        dateStyle: 'short',
+        timeStyle: 'short',
+      }),
+    ]
+      .filter(Boolean)
+      .join(' · ');
+  function settle(last: string) {
+    const next = decide(copy, last);
+    choose({...data, ...project(next.rows), dirty: true}, next.shared);
+  }
+  return conflicts(copy).map(({current, other}) => (
+    <div key={other.id} role="status" className="drive-status">
+      <b>
+        #{current.tag} · {t('This item was changed on two devices.')}
+      </b>
+      <span>
+        {t('Shown now')}: {line(current)}
+      </span>
+      <span>
+        {t('Other version')}: {line(other)}
+      </span>
+      <div className="loan-actions">
+        <button disabled={busy} onClick={() => settle(other.id)}>
+          {t('Keep this one')}
+        </button>
+        <button disabled={busy} onClick={() => settle(current.id)}>
+          {t('Use the other')}
+        </button>
+      </div>
+    </div>
+  ));
+}

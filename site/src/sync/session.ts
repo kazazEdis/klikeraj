@@ -1,11 +1,12 @@
 import {useSyncExternalStore} from 'react';
 import {client, configured, identity, loadGoogle, signIn} from '../google';
+import {currentLogin, logIn, logOut, setOwner, watchLogin} from '../login';
 import {onSave} from '../records';
 import {bookKey} from '../loans/backup';
 import {catalogKey} from '../loans/ledger';
 import {editing} from '../unsaved';
+import type {KnownInventory} from './inventories';
 import {connect} from './drive';
-import {rememberDrive} from './gate';
 import {
   forget,
   readState,
@@ -26,6 +27,9 @@ export interface Session {
   busy: boolean;
   error: string;
   unreadable: string[];
+  inventories: Record<string, KnownInventory>;
+  // A backup restored on another device replaced an inventory here.
+  replaced: boolean;
 }
 let session: Session = {
   account: '',
@@ -35,32 +39,49 @@ let session: Session = {
   busy: false,
   error: '',
   unreadable: [],
+  inventories: {},
+  replaced: false,
 };
 const watchers = new Set<() => void>();
 function update(patch: Partial<Session>) {
   session = {...session, ...patch};
   watchers.forEach((notify) => notify());
 }
-// The token stays in memory. Google issues it for about an hour.
+// The shared login's token, while that login is the account of these ledgers.
 let token = '';
-let expiry: ReturnType<typeof setTimeout> | undefined;
 let timer: ReturnType<typeof setTimeout> | undefined;
 let again = false;
 
 async function reload() {
   const state = await readState();
-  rememberDrive(!!state);
   update({
     account: state?.account ?? '',
     synced: state?.synced,
     folder: state?.folder,
     clashes: state?.clashes ?? {},
+    inventories: state?.inventories ?? {},
   });
+  if (currentLogin().owner !== session.account) setOwner(session.account);
+  follow();
+}
+// The inventory can start or end the login too.
+function follow() {
+  const login = currentLogin();
+  if (!login.token) {
+    if (!token) return;
+    token = '';
+    update({signedIn: false, error: login.message});
+  } else if (login.token !== token && login.account === session.account) {
+    token = login.token;
+    update({signedIn: true, error: ''});
+    schedule(0);
+  }
 }
 let started = false;
 function start() {
   if (started) return;
   started = true;
+  watchLogin(follow);
   void reload()
     .then(() => {
       if (session.account && configured) void prepare();
@@ -68,7 +89,12 @@ function start() {
     .catch(() => {});
   onSave((key) => {
     if (key === stateKey) void reload().catch(() => {});
-    else if (key === catalogKey || key.startsWith(bookKey(''))) schedule(2000);
+    else if (
+      key === catalogKey ||
+      key.startsWith(bookKey('')) ||
+      key.startsWith('klikeraj-equipment')
+    )
+      schedule(2000);
   });
   addEventListener('online', () => schedule(0));
   document.addEventListener('visibilitychange', () => {
@@ -100,17 +126,18 @@ export async function prepare() {
     update({error: 'Could not load Google. Check your connection.'});
   }
 }
-function end(error = '') {
-  token = '';
-  clearTimeout(expiry);
-  update({signedIn: false, error});
-}
 export async function begin() {
   update({busy: true, error: ''});
   try {
     const known = session.account;
-    const access = await signIn(client, !!known, known || undefined);
-    const account = await identity(access);
+    // The inventory may already be logged in. One login serves both.
+    const access =
+      (!known && currentLogin().token) ||
+      (await signIn(client, !!known, known || undefined));
+    const account = await identity(access).catch((error) => {
+      if (access === currentLogin().token) logOut();
+      throw error;
+    });
     if (known && known !== account) {
       update({
         error:
@@ -119,8 +146,7 @@ export async function begin() {
       return;
     }
     token = access;
-    clearTimeout(expiry);
-    expiry = setTimeout(() => end(), 55 * 60000);
+    logIn(access, account);
     update({signedIn: true});
     // The first sync also records the account.
     await run(account);
@@ -135,9 +161,14 @@ export async function begin() {
 }
 // The files in Drive always stay as they are.
 export async function disconnect(clear: boolean) {
-  end();
+  logOut();
   clearTimeout(timer);
-  await exclusive(() => forget(clear));
+  await exclusive(async () => {
+    const state = await readState();
+    if (clear && state)
+      await (await import('./inventories')).clearInventories(state);
+    await forget(clear);
+  });
   await reload();
 }
 export function schedule(delay: number) {
@@ -171,8 +202,18 @@ async function run(account: string) {
     await exclusive(async () => {
       for (let attempt = 0; ; attempt++) {
         try {
-          const {unreadable} = await syncLedgers(connect(access), account);
-          update({unreadable, error: ''});
+          const drive = connect(access);
+          let index: ReturnType<typeof drive.list> | undefined;
+          // Both read the same list of files.
+          const once = {...drive, list: () => (index ??= drive.list())};
+          const ledgers = await syncLedgers(once, account);
+          const {syncInventories} = await import('./inventories');
+          const items = await syncInventories(once);
+          update({
+            unreadable: [...ledgers.unreadable, ...items.unreadable],
+            replaced: session.replaced || items.replaced,
+            error: '',
+          });
           return;
         } catch (error) {
           // Another device was faster. Merge its upload first.
@@ -187,7 +228,7 @@ async function run(account: string) {
   } catch (error) {
     const reason = error instanceof Error ? error.message : '';
     if (access !== token) return;
-    if (reason === '401') end('Google session expired. Sign in again.');
+    if (reason === '401') logOut('Google session expired. Sign in again.');
     else
       update({
         error:

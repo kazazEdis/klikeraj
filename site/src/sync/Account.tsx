@@ -3,7 +3,9 @@ import {createPortal} from 'react-dom';
 import Icon from '../Icon';
 import {configured} from '../google';
 import {useLocale} from '../locale';
+import {useLogin} from '../login';
 import {DriveStatus} from './DriveStatus';
+import {driveLink} from './gate';
 import {begin, disconnect, prepare, useDrive} from './session';
 import './account.css';
 
@@ -12,27 +14,36 @@ import './account.css';
 export default function Account() {
   const {t} = useLocale();
   const drive = useDrive();
-  const [open, show] = useState(false);
+  const login = useLogin();
+  // The login address opens the dialog itself, once.
+  const [open, show] = useState(driveLink && configured);
+  useEffect(() => {
+    if (!open) return;
+    if (!drive.ready) void prepare();
+    const url = new URL(location.href);
+    if (!url.searchParams.has('drive')) return;
+    url.searchParams.delete('drive');
+    history.replaceState(history.state, '', url);
+  }, [open]);
   if (!configured) return null;
   const label = drive.signedIn
     ? drive.busy
       ? 'Syncing…'
-      : drive.error
+      : drive.error || login.paused
         ? 'Sync paused'
         : 'Synced'
-    : 'Log in';
+    : login.token
+      ? 'Connected'
+      : 'Log in';
   return (
     <>
       <button
-        className={drive.signedIn ? undefined : 'account-login'}
-        title={t(drive.signedIn ? 'Google Drive' : 'Log in')}
+        className={label === 'Log in' ? 'account-login' : undefined}
+        title={t(label === 'Log in' ? label : 'Google Drive')}
         aria-label={
-          drive.signedIn ? t('Google Drive') + ' · ' + t(label) : undefined
+          label === 'Log in' ? undefined : t('Google Drive') + ' · ' + t(label)
         }
-        onClick={() => {
-          show(true);
-          if (!drive.ready) void prepare();
-        }}
+        onClick={() => show(true)}
       >
         <Icon name="cloud" />
         <span>{t(label)}</span>
@@ -89,18 +100,24 @@ function Dialog({
 function Welcome({close}: {close: () => void}) {
   const {t, lang} = useLocale();
   const drive = useDrive();
+  const login = useLogin();
   return (
     <>
+      {login.token && (
+        <p role="status">
+          {t('Your Google Sheet is connected. Your other records are not in Drive yet.')}
+        </p>
+      )}
       <p>
         {t(
-          'Log in to keep your ledgers in your Google Drive and open them on your other devices.',
+          'Log in to keep your ledgers and inventories in your Google Drive and open them on your other devices.',
         )}
       </p>
       <ul>
         <li>
           <b>{t('We do not get your data.')}</b>{' '}
           {t(
-            'Klikeraj has no user accounts and no database. Your ledgers go from this browser straight to your Drive.',
+            'Klikeraj has no user accounts and no database. Your records go from this browser straight to your Drive.',
           )}
         </li>
         <li>
@@ -114,21 +131,25 @@ function Welcome({close}: {close: () => void}) {
           {t('Everything works without it, and you can log out at any time.')}
         </li>
       </ul>
-      <p>{t('Counters, signed loans and inventories are not included.')}</p>
+      <p>
+        {t(
+          'An inventory linked to a Google Sheet stays there and uses the same login. Counters and signed loans are not included.',
+        )}
+      </p>
       <details>
         <summary>{t('What is saved where?')}</summary>
         <p>
           <b>{t('In your Drive')}</b>
           <br />
           {t(
-            'A folder named Klikeraj with your ledgers, their history and photos. Anyone you give access to that folder can read them.',
+            'A folder named Klikeraj with your ledgers and inventories, their history and photos. Anyone you give access to that folder can read them.',
           )}
         </p>
         <p>
           <b>{t('In this browser')}</b>
           <br />
           {t(
-            'A copy of the same ledgers, and your Google email address so that the same account is used next time.',
+            'A copy of the same records, and your Google email address so that the same account is used next time.',
           )}
         </p>
         <p>
@@ -159,6 +180,7 @@ function Welcome({close}: {close: () => void}) {
 function Connected() {
   const {t} = useLocale();
   const drive = useDrive();
+  const login = useLogin();
   const [clear, setClear] = useState(false);
   const [failed, fail] = useState(false);
   return (
@@ -179,9 +201,16 @@ function Connected() {
         )}
       </p>
       <DriveStatus />
+      {drive.signedIn && login.paused && (
+        <p role="alert">
+          {t(
+            'The open inventory is not syncing with its Google Sheet. Its page says why.',
+          )}
+        </p>
+      )}
       <p>
         {t(
-          'Your ledgers are in this browser and in your Drive. Klikeraj does not receive them. Counters, signed loans and inventories are not included.',
+          'Your ledgers and inventories are in this browser and in your Drive. Klikeraj does not receive them. An inventory linked to a Google Sheet stays there and uses the same login. Counters and signed loans are not included.',
         )}
       </p>
       <label className="account-check">
@@ -191,10 +220,10 @@ function Connected() {
           onChange={(e) => setClear(e.target.checked)}
         />
         <span>
-          {t('Also remove the synced ledgers from this browser')}
+          {t('Also remove the synced records from this browser')}
           <small>
             {t(
-              'Use this on a shared computer. Ledgers with changes that are not in your Drive yet stay here.',
+              'Use this on a shared computer. Records with changes that are not in your Drive yet stay here. So do inventories linked to a Google Sheet.',
             )}
           </small>
         </span>

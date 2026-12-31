@@ -32,6 +32,17 @@ export function inventories() {
     return [];
   }
 }
+// An inventory that came from the user's other device.
+export function addInventory(id: string, name: string) {
+  if (!/^[a-z0-9]+$/.test(id) || id === 'demo') throw Error();
+  const names = new Set(inventories().map((x) => x.name.toLowerCase()));
+  let free = name.trim().slice(0, 70) || id;
+  for (let i = 2; names.has(free.toLowerCase()); i++)
+    free = name.trim().slice(0, 64) + ' (' + i + ')';
+  localStorage.setItem(prefix + id, free);
+}
+export const dropInventory = (id: string) =>
+  localStorage.removeItem(prefix + id);
 export function switchInventory(id: string, target = location.pathname + location.search) {
   sessionStorage.setItem(selection, id);
   if (id !== 'demo') localStorage.setItem(selection, id);

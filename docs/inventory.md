@@ -20,6 +20,8 @@ Record a worker or crew at checkout. Each inspection has a timestamp, condition,
 
 ## Optional Google connection
 
+An inventory that only you use can sync through the header login to your Drive folder, without a spreadsheet. See the [decision](decisions/0002-sync-through-the-users-google-drive.md). Use a Google Sheet to work with coworkers. To leave a sheet, log in, open Google Sheets and choose Move to my Google Drive. The sheet stays unchanged, and coworkers' later changes to it no longer reach the inventory.
+
 1. Choose or create a project in [Google Cloud](https://console.cloud.google.com/projectselector2/home/dashboard). Enable the [Google Sheets API](https://console.cloud.google.com/apis/library/sheets.googleapis.com) and [Google Drive API](https://console.cloud.google.com/apis/library/drive.googleapis.com) in that project.
 2. In [Google Auth Platform](https://console.cloud.google.com/auth/overview), configure branding with the app name Klikeraj and your support and contact email. For personal testing use External in Testing and add your account under Audience → Test users. For organization-only access, use Internal if your Workspace supports it. Under Data Access add only `https://www.googleapis.com/auth/drive.file`.
 3. Under [Clients](https://console.cloud.google.com/auth/clients), create a **Web application** client. Add the exact authorized JavaScript origin `https://klikeraj.com`. Optionally add `http://localhost:3000` for local Vite development. Do not include a trailing slash, path or fragment. The popup token flow needs no redirect URI.
