@@ -1,6 +1,8 @@
 # Klikeraj
 
-A static React tally counter for [klikeraj.com](https://klikeraj.com/). No application server, account, or database is required.
+[Klikeraj](https://klikeraj.com/) is a free browser app for counters and ledgers. Every feature is free for individuals and organizations. Klikeraj hosts only the static frontend. Users keep their records on their devices or in storage they control.
+
+See the [accepted decision on pricing, hosting and data ownership](docs/decisions/0001-free-frontend-only.md).
 
 ## Development
 
