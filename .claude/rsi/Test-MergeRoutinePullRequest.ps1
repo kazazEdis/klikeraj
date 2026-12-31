@@ -129,11 +129,14 @@ function Exit-RsiGitLock { param($Repository, $Remote, $Ref, $Sha) $global:merge
     foreach ($case in @(@('No review', 'missing', @()), @('A review of an older head', 'missing', @($old)),
             @('A review by someone else', 'missing', @(New-Verdict 'APPROVE' $script:routine 'stranger')),
             @('A later request for changes', 'CHANGES', @($yes, (New-Verdict 'CHANGES' $script:routine))),
+            @('Two verdicts in one comment', 'CHANGES', @(@{ user = $yes.user; body = "$($yes.body)`n$((New-Verdict 'CHANGES' $script:routine).body)" })),
             @('A review that defers to the owner', 'OWNER', @(New-Verdict 'OWNER' $script:routine)))) {
         Assert-Run "$($case[0]) blocks" 1 "review of this head is: $($case[1])" -Change @{ comments = $case[2] }
     }
     foreach ($case in @(@('site/src/App.css', 0, 'routine-candidate'), @('site/index.html', 0, 'routine-candidate'), @('MEMORY/site.md', 0, 'routine-candidate'),
             @('package-lock.json', 0, 'routine-candidate'), @('package.json', 1, 'protected'), @('scripts/metrics.mjs', 1, 'protected'),
+            @('.agents/skills/rsi/SKILL.md', 1, 'protected'), @('.npmrc', 1, 'protected'), @('.node-version', 1, 'protected'), @('vite.config.ts', 1, 'protected'),
+            @('vitest.config.mjs', 1, 'protected'), @('functions/api.js', 1, 'protected'), @('public/_worker.js', 1, 'protected'), @('sitemap/x.txt', 1, 'protected'),
             @('docs/decisions/0001-free-frontend-only.md', 1, 'protected'), @('site/hr/privacy/index.html', 1, 'protected'))) {
         Invoke-Git $project switch -q --detach $script:base
         Assert-Run "Scope of $($case[0])" $case[1] "`"classification`": `"$($case[2])`"" -Head (Save-Commit $project $case[0] 'x')

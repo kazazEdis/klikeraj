@@ -8,19 +8,16 @@
   "rsiRevision": "2bba94a1dbd03260977e11f1742f641745bd2ee1",
   "mergeActors": ["kazazEdis"],
   "targetPaths": [],
+  "openPaths": ["MEMORY", "MEMORY.md", "README.md", "docs", "package-lock.json", "public", "site"],
   "protectedPaths": [
     "docs/KPIS.md",
     "docs/decisions/0001-free-frontend-only.md",
-    "package.json",
-    "scripts",
+    "public/_routes.json",
+    "public/_worker.js",
     "site/hr/privacy",
     "site/hr/terms",
     "site/privacy",
-    "site/terms",
-    "tsconfig.json",
-    "tsconfig.node.json",
-    "tsconfig.worker.json",
-    "vite.config.ts"
+    "site/terms"
   ],
   "requiredChecks": [{ "name": "verify", "appId": 15368, "workflowId": 475562084 }]
 }

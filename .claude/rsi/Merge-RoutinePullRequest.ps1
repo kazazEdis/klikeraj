@@ -59,10 +59,11 @@ function Read-Decision {
     if ($policy.repository -cne $name -or $policy.routineApproval -cne 'tests-only' -or $policy.mergeTransport -cne 'agent-api') {
         throw 'The policy on main does not match this adapter.'
     }
-    if ($policy.targetPaths -isnot [array] -or $policy.protectedPaths -isnot [array]) {
-        throw 'The policy must list targetPaths and protectedPaths.'
+    if ($policy.targetPaths -isnot [array] -or $policy.protectedPaths -isnot [array] -or
+        $policy.openPaths -isnot [array] -or !$policy.openPaths.Count) {
+        throw 'The policy must list targetPaths, openPaths and protectedPaths.'
     }
-    foreach ($path in @($policy.targetPaths) + @($policy.protectedPaths)) {
+    foreach ($path in @($policy.targetPaths) + @($policy.openPaths) + @($policy.protectedPaths)) {
         if ($path -isnot [string] -or !$path.Trim() -or $path -match '^[\\/]|(^|/)\.\.?(/|$)|[\\*?\[\]:]') { throw 'The policy contains an invalid path.' }
     }
     # An active RSI config names promotion targets, and promotions need RSI's own gate.
@@ -74,8 +75,16 @@ function Read-Decision {
         Assert-Unchanged $RsiRoot $policy.rsiRevision $script (Join-Path $RsiRoot $script)
     }
 
+    # A file outside the open paths is protected, so a new config file cannot quietly change the checks.
+    $mergeBase = Read-Git $Repository @('merge-base', $base, $ExpectedHead)
+    $changed = @(Read-Git $Repository @('-c', 'core.quotePath=false', 'diff', '--no-renames', '--name-only', $mergeBase, $ExpectedHead, '--'))
+    $closed = @($changed | Where-Object {
+        $path = $_
+        !($policy.openPaths | Where-Object { $path -ceq $_ -or $path.StartsWith("$_/", [StringComparison]::Ordinal) })
+    })
+
     $scope = & (Join-Path $RsiRoot 'Get-RsiPullRequestScope.ps1') -BaseSha $base -HeadSha $ExpectedHead `
-        -TargetPath $policy.targetPaths -ProtectedPath $policy.protectedPaths -NoPromotionTargets:(!$policy.targetPaths.Count) -Repository $Repository | ConvertFrom-Json -AsHashtable
+        -TargetPath $policy.targetPaths -ProtectedPath (@($policy.protectedPaths) + $closed) -NoPromotionTargets:(!$policy.targetPaths.Count) -Repository $Repository | ConvertFrom-Json -AsHashtable
     $reviews = @(Read-GitHub @("$endpoint/pulls/$PullRequest/reviews?per_page=100") | ForEach-Object { $_ })
     $checks = @((Read-GitHub @("$endpoint/commits/$ExpectedHead/check-runs?filter=latest&per_page=100")).check_runs)
     $runs = @((Read-GitHub @("$endpoint/actions/runs?head_sha=$ExpectedHead&event=pull_request&per_page=100")).workflow_runs)
@@ -89,8 +98,10 @@ function Read-Decision {
     # The newest verdict on this exact head counts. GitHub lists comments oldest first.
     $verdict = 'missing'
     foreach ($comment in $comments) {
-        if ($comment.user.login -in $policy.mergeActors -and
-            $comment.body -cmatch "(?m)^Independent review: (APPROVE|CHANGES|OWNER) $ExpectedHead\r?$") { $verdict = $Matches[1] }
+        if ($comment.user.login -notin $policy.mergeActors) { continue }
+        foreach ($match in [regex]::Matches($comment.body, "(?m)^Independent review: (APPROVE|CHANGES|OWNER) $ExpectedHead\r?$")) {
+            $verdict = $match.Groups[1].Value
+        }
     }
     $result.independentReview = $verdict
     if ($verdict -cne 'APPROVE') {
