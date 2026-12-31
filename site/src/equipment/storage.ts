@@ -2,6 +2,9 @@ import {demo, namespace} from './inventories';
 import {project, evolve, upgrade, type Version} from './history';
 import {createStore, get, promisifyRequest} from 'idb-keyval';
 import {isObject, uid, download} from '../model';
+import {keepStorage} from '../persist';
+import {validPhoto} from '../photo';
+export {compress, validPhoto} from '../photo';
 import {empty, photoKeys, validateRegister, type State} from './register';
 
 const store = createStore('klikeraj-equipment' + namespace, 'records');
@@ -95,33 +98,10 @@ export async function save(
     db.put(stored, 'state');
     await promisifyRequest(db.transaction);
   });
+  keepStorage();
   return updated;
 }
 
-export async function compress(file: File) {
-  const image = await createImageBitmap(file);
-  try {
-    const scale = Math.min(1, 1600 / Math.max(image.width, image.height));
-    const canvas = document.createElement('canvas');
-    canvas.width = Math.max(1, Math.round(image.width * scale));
-    canvas.height = Math.max(1, Math.round(image.height * scale));
-    const ctx = canvas.getContext('2d');
-    if (!ctx) throw Error();
-    ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
-    const jpeg = canvas.toDataURL('image/jpeg', 0.82);
-    if (!validPhoto(jpeg)) throw Error();
-    return jpeg;
-  } finally {
-    image.close();
-  }
-}
-export function validPhoto(data: unknown): data is string {
-  return (
-    typeof data === 'string' &&
-    data.length <= 6000000 &&
-    /^data:image\/jpeg;base64,\/9j\/[A-Za-z0-9+/]+=*$/.test(data)
-  );
-}
 export async function archive(data: State) {
   const photos: Record<string, string> = Object.create(null);
   for (const key of photoKeys(data)) {

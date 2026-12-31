@@ -4,6 +4,7 @@ import type {Controls, Edit} from './controls';
 import {useEffect, useState} from 'react';
 import {useLocale} from './locale';
 import Icon from './Icon';
+import {Handle} from './Sortable';
 import {colors, localDay, finishSet, record} from './model';
 import './modes.css';
 
@@ -233,8 +234,13 @@ export function Dial({
     </div>
   );
 }
-export function Instrument(props: Controls & {select: (c: Counter) => void}) {
-  const {b, select, open} = props;
+export function Instrument(
+  props: Controls & {
+    select: (c: Counter) => void;
+    move: (from: string, to: string) => void;
+  },
+) {
+  const {b, select, open, move} = props;
   const {t, name} = useLocale();
   const c = selectedCounter(b);
   const values = [...(c.sets || []).map((x) => x.value), c.value];
@@ -251,20 +257,25 @@ export function Instrument(props: Controls & {select: (c: Counter) => void}) {
             </div>
             <div className="switcher">
               {b.items.map((x) => (
-                <button
-                  key={x.id}
-                  aria-pressed={x === c}
-                  onClick={() => select(x)}
-                >
-                  <Tile c={x} />
-                  <span>{name(x)}</span>
-                  <strong>
-                    {x.value}
-                    {(x.goal || x.start) && (
-                      <small> / {x.start || x.goal}</small>
-                    )}
-                  </strong>
-                </button>
+                <div key={x.id} data-sort={x.id} data-selected={x === c}>
+                  <Handle
+                    className="tile-handle"
+                    name={name(x)}
+                    move={move}
+                    onClick={() => select(x)}
+                  >
+                    <Tile c={x} />
+                  </Handle>
+                  <button aria-pressed={x === c} onClick={() => select(x)}>
+                    <span>{name(x)}</span>
+                    <strong>
+                      {x.value}
+                      {(x.goal || x.start) && (
+                        <small> / {x.start || x.goal}</small>
+                      )}
+                    </strong>
+                  </button>
+                </div>
               ))}
             </div>
           </div>
@@ -392,11 +403,7 @@ export function Summary({b, edit}: {b: Board; edit: Edit}) {
         <strong>
           {t('Stock total')} · {b.items.reduce((s, c) => s + c.value, 0)}
         </strong>
-        <a
-          href={
-            lang === 'hr' ? '/hr/ledgers/' : '/ledgers/'
-          }
-        >
+        <a href={lang === 'hr' ? '/hr/ledgers/' : '/ledgers/'}>
           {t('Ledgers')} ↗
         </a>
       </div>

@@ -10,6 +10,11 @@ export const templates = {
   Money: ['Requested', 'Approved', 'Paid', 'Confirmed', 'Settled'],
   'Shared resources': ['Reserved', 'In use', 'Released'],
   Carpool: ['Scheduled', 'In progress', 'Completed', 'Settled'],
+  'Shared expenses': ['Paid', 'Settled'],
+  'Work hours': ['Logged', 'Approved', 'Paid'],
+  Maintenance: ['Reported', 'In progress', 'Completed'],
+  'Vehicle log': [],
+  // A blank start. Ledgers from before templates existed also use this name.
   Custom: [],
 };
 export type Template = keyof typeof templates;
@@ -61,6 +66,8 @@ export type Book = {
   history?: Entry[];
   stages?: Stage[];
   guard?: string;
+  // Restored ledgers get a new ID but keep the salt of their password.
+  salt?: string;
 };
 export function field(name = '', kind: Kind = 'Text', required = false): Field {
   return {id: crypto.randomUUID(), name, kind, required, options: ''};
@@ -76,37 +83,88 @@ export function stage(name = ''): Stage {
     confirm: false,
   };
 }
+type Column = [name: string, kind?: Kind, required?: boolean];
+const date: Column = ['Date', 'Date', true];
+const item: Column[] = [
+  date,
+  ['Description', 'Text', true],
+  ['Location', 'Location'],
+  ['Holder', 'Person'],
+];
+export const layouts: Record<Template, Column[]> = {
+  'Inventory & logistics': item,
+  'Lending & borrowing': [
+    date,
+    ['Borrower', 'Person', true],
+    ['Lender', 'Person', true],
+    ['Description', 'Text', true],
+  ],
+  Money: [
+    date,
+    ['Borrower', 'Person', true],
+    ['Lender', 'Person', true],
+    ['Amount (€)', 'Currency', true],
+  ],
+  'Shared resources': item,
+  Carpool: [
+    date,
+    ['Driver', 'Person', true],
+    ['Route', 'Location'],
+    ['Passengers'],
+    ['Distance (km)', 'Number'],
+    ['Cost (€)', 'Currency'],
+  ],
+  'Shared expenses': [
+    date,
+    ['Description', 'Text', true],
+    ['Paid by', 'Person', true],
+    ['Amount (€)', 'Currency', true],
+    ['Shared with'],
+    ['Receipt', 'Photo'],
+  ],
+  'Work hours': [
+    date,
+    ['Person', 'Person', true],
+    ['Hours', 'Number', true],
+    ['Description'],
+    ['Amount (€)', 'Currency'],
+  ],
+  Maintenance: [
+    date,
+    ['Item or place', 'Text', true],
+    ['Problem or task', 'Notes', true],
+    ['Assigned to', 'Person'],
+    ['Cost (€)', 'Currency'],
+    ['Photo', 'Photo'],
+  ],
+  'Vehicle log': [
+    date,
+    ['Vehicle', 'Text', true],
+    ['Odometer (km)', 'Number', true],
+    ['Fuel (l)', 'Number'],
+    ['Cost (€)', 'Currency'],
+    ['Notes', 'Notes'],
+  ],
+  Custom: [['']],
+};
 export function preset(type: Template, t: (s: string) => string) {
   const stages = templates[type].map((s) => stage(t(s)));
   stages.forEach((s, i) => {
     if (stages[i + 1]) s.next = [stages[i + 1].id];
   });
   if (type === 'Inventory & logistics') stages[3].next = [stages[1].id];
-  const fields: Field[] =
-    type === 'Custom' ? [field()] : [field(t('Date'), 'Date', true)];
-  if (type === 'Carpool')
-    fields.push(
-      field(t('Driver'), 'Person', true),
-      field(t('Route'), 'Location'),
-      field(t('Passengers')),
-      field(t('Distance (km)'), 'Number'),
-      field(t('Cost (€)'), 'Currency'),
-    );
-  else if (type === 'Money' || type === 'Lending & borrowing')
-    fields.push(
-      field(t('Borrower'), 'Person', true),
-      field(t('Lender'), 'Person', true),
-      type === 'Money'
-        ? field(t('Amount (€)'), 'Currency', true)
-        : field(t('Description'), 'Text', true),
-    );
-  else if (type !== 'Custom')
-    fields.push(
-      field(t('Description'), 'Text', true),
-      field(t('Location'), 'Location'),
-      field(t('Holder'), 'Person'),
-    );
+  const fields = layouts[type].map(([name, kind, required]) =>
+    field(t(name), kind, required),
+  );
   return {fields, stages};
+}
+// A plain sequence follows its new order. Custom branches keep their links.
+export function relink(before: Stage[], after: Stage[]) {
+  const following = (list: Stage[], i: number) =>
+    list.slice(i + 1, i + 2).map((s) => s.id);
+  return before.every((s, i) => s.next.join() === following(before, i).join())
+    ? after.map((s, i) => ({...s, next: following(after, i)}))
+    : after;
 }
 export function destinations(stages: Stage[], row: Entry) {
   const current = stages.find((s) => s.id === row.stage);

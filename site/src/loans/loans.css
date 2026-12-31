@@ -65,7 +65,17 @@
   gap: 12px;
   margin: 24px 0;
 }
-.ledger-list button,
+.ledger-list > div {
+  position: relative;
+  display: grid;
+  border-radius: 18px;
+}
+.ledger-list .grip {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+}
+.ledger-list button:not(.grip),
 .ledger-create {
   background: var(--paper);
   border: 1px solid var(--line);
@@ -76,7 +86,10 @@
   text-align: left;
   overflow-wrap: anywhere;
 }
-.ledger-list button:hover {
+.ledger-list button:not(.grip) {
+  justify-content: start;
+}
+.ledger-list button:not(.grip):hover {
   border-color: var(--ink);
 }
 .ledger-list b {
@@ -105,4 +118,134 @@
 .loans label input,
 .loans label select {
   margin-top: 5px;
+}
+.loans details.ledger-extra {
+  margin-top: 16px;
+}
+
+.sort-list {
+  display: grid;
+  gap: 16px;
+}
+.field-row {
+  display: flex;
+  align-items: end;
+  gap: 8px;
+}
+.field-row label {
+  flex: 1 1 0;
+}
+.field-row .grip {
+  margin-left: -10px;
+}
+.field-tools {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 44px;
+}
+.loans [data-dragging] {
+  background: var(--paper);
+}
+.loans .ledger-rules[open] {
+  padding: 14px;
+}
+.ledger-hint {
+  margin: 24px 0;
+  color: var(--muted);
+}
+.step-done {
+  margin-top: 14px;
+  padding: 4px 4px 4px 16px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--paper);
+}
+.ledger-total {
+  margin: 20px 0 6px;
+}
+.ledger-total strong {
+  font-size: 22px;
+  letter-spacing: -0.03em;
+}
+.loans .ledger-tools {
+  margin-bottom: 14px;
+}
+.entries {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+}
+/* Rows share the step column, so amounts line up with or without a step.
+   The container type of counter cards would turn the subgrid off. */
+.loans .entry {
+  container-type: normal;
+  gap: 8px;
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-columns: subgrid;
+  align-items: start;
+  padding: 6px 8px 6px 16px;
+  margin: 0;
+}
+.loans .entry > details {
+  padding: 0;
+  border: 0;
+  background: none;
+}
+.entry summary {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 12px;
+  list-style: none;
+  padding: 6px 0;
+}
+.entry summary::-webkit-details-marker {
+  display: none;
+}
+.entry summary b,
+.entry .amount {
+  font-size: 16px;
+  font-weight: 650;
+}
+.loans .entry:has(> details:not([open])) {
+  align-items: center;
+}
+.entry details:not([open]) b {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+.entry .amount {
+  grid-area: 1 / 2 / 3;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.entry summary small {
+  font-weight: 450;
+}
+.entry details:not([open]) small {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.entry-step {
+  margin-block: 7px;
+  max-width: 130px;
+  border: 1px solid var(--line);
+  font-size: 13px;
+}
+.loans textarea {
+  font: inherit;
+  color: inherit;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 10px;
+}
+.loans > .loan-actions {
+  margin-top: 12px;
 }

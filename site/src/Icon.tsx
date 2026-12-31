@@ -1,5 +1,6 @@
 const paths = {
-  share: 'M8 11l8-5M8 13l8 5M8 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0M22 5a3 3 0 1 1-6 0 3 3 0 1 1 6 0M22 19a3 3 0 1 1-6 0 3 3 0 1 1 6 0',
+  share:
+    'M8 11l8-5M8 13l8 5M8 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0M22 5a3 3 0 1 1-6 0 3 3 0 1 1 6 0M22 19a3 3 0 1 1-6 0 3 3 0 1 1 6 0',
   box: 'M3 7l9-5 9 5v10l-9 5-9-5ZM3 7l9 5 9-5m-9 5v10M7.5 4.5l9 5',
   camera: 'M3 7h4l2-3h6l2 3h4v13H3ZM16 13a4 4 0 1 1-8 0 4 4 0 1 1 8 0',
   sheet: 'M5 3h14v18H5ZM5 9h14M5 15h14M11 9v12',
@@ -28,6 +29,7 @@ const paths = {
   down: 'M6 9l6 6 6-6',
   more: 'M5 12h.6m6.1 0h.6m6.1 0h.6',
   focus: 'M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5',
+  grip: 'M9 5v.01M9 12v.01M9 19v.01M15 5v.01M15 12v.01M15 19v.01',
   close: 'M5 5l14 14M19 5 5 19',
   list: 'M4 6h16M4 12h16M4 18h16',
   grid: 'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z',
@@ -53,7 +55,7 @@ export default function Icon({
       stroke="currentColor"
       strokeLinecap="round"
       strokeLinejoin="round"
-      strokeWidth={name === 'more' ? 3 : 1.9}
+      strokeWidth={['more', 'grip'].includes(name) ? 3 : 1.9}
     >
       <path d={paths[name]} />
     </svg>

@@ -1,18 +1,21 @@
 import {useNavigation} from './navigation';
 import type {Named} from './model';
 import {createContext, useContext, useLayoutEffect, useState} from 'react';
-import hr from './hr.json';
 
 const storageKey = 'klikeraj-language';
 type Language = 'en' | 'hr';
-const translations: Readonly<Record<string, string>> = hr;
+let croatian: Readonly<Record<string, string>> | undefined;
+// Croatian text ships separately so it does not delay the first screen in English.
+export async function loadLanguage(lang: Language) {
+  if (lang === 'hr') croatian ??= (await import('./hr.json')).default;
+}
 interface LocaleValue extends ReturnType<typeof useNavigation> {
   lang: Language;
   setLang: (lang: Language) => void;
   t: (key: string) => string;
   name: (x: Named) => string;
 }
-function firstLanguage(): Language {
+export function firstLanguage(): Language {
   const query = new URLSearchParams(window.location.search).get('lang');
   if (query === 'hr' || query === 'en') {
     return query;
@@ -31,14 +34,16 @@ function firstLanguage(): Language {
   return /^hr\b/i.test(navigator.language) ? 'hr' : 'en';
 }
 export function translate(lang: Language, key: string) {
-  return lang === 'hr' && Object.prototype.hasOwnProperty.call(hr, key)
-    ? translations[key]
+  return lang === 'hr' && croatian && Object.hasOwn(croatian, key)
+    ? croatian[key]
     : key;
 }
 const Locale = createContext<LocaleValue>({
   equipment: false,
   loans: false,
   navigate: (path) => location.assign(path),
+  ledger: '',
+  openLedger: () => {},
   setLang: () => {},
   lang: 'en',
   t: (s) => s,
@@ -46,8 +51,16 @@ const Locale = createContext<LocaleValue>({
 });
 export const useLocale = () => useContext(Locale);
 export function Languages({children}: {children: React.ReactNode}) {
-  const {equipment, loans, navigate} = useNavigation();
-  const [lang, setLang] = useState(firstLanguage);
+  const {equipment, loans, navigate, ledger, openLedger} = useNavigation();
+  const [lang, choose] = useState(firstLanguage);
+  function setLang(next: Language) {
+    if (next === 'en' || croatian) choose(next);
+    else
+      loadLanguage(next).then(
+        () => choose(next),
+        () => console.warn('Croatian text unavailable'),
+      );
+  }
   const t = (key: string) => translate(lang, key);
   useLayoutEffect(() => {
     document.documentElement.lang = lang;
@@ -74,7 +87,7 @@ export function Languages({children}: {children: React.ReactNode}) {
           ? 'Klikeraj – Besplatni online brojač i evidencija posudbi'
           : 'Klikeraj – Free Online Tally Counter and Item Lending Tracker';
     url.searchParams.delete('lang');
-    window.history.replaceState(null, '', url);
+    window.history.replaceState(window.history.state, '', url);
     try {
       localStorage.setItem(storageKey, lang);
     } catch {
@@ -84,7 +97,17 @@ export function Languages({children}: {children: React.ReactNode}) {
   const name = (x: Named) => (x.defaultName ? t(x.name) : x.name);
   return (
     <Locale.Provider
-      value={{lang, setLang, t, name, equipment, loans, navigate}}
+      value={{
+        lang,
+        setLang,
+        t,
+        name,
+        equipment,
+        loans,
+        navigate,
+        ledger,
+        openLedger,
+      }}
     >
       {children}
     </Locale.Provider>

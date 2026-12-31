@@ -1,7 +1,9 @@
 import {useState} from 'react';
 import {useLocale} from '../locale';
 import {TableExport} from '../TableExport';
-import {stage, type Stage, type Book, type Entry} from './workflow';
+import {compress} from '../photo';
+import {Handle, reorder} from '../Sortable';
+import {relink, stage, type Stage, type Book, type Entry} from './workflow';
 export function Designer({
   stages,
   set,
@@ -14,87 +16,115 @@ export function Designer({
   const {t} = useLocale();
   return (
     <>
-      <h2>{t('Workflow')}</h2>
       <small>
         {t(
           'Entries start at the first status. Select permitted next steps for each status. Leave the last step empty to finish.',
         )}
       </small>
-      {stages.map((s, i) => {
-        function change(patch: Partial<Stage>) {
-          set(stages.map((x) => (x === s ? {...s, ...patch} : x)));
-        }
-        return (
-          <div key={s.id} className="field-box">
-            <label>
-              {i + 1}. {t('Status')}
-              <input
-                required
-                maxLength={60}
-                value={s.name}
-                onChange={(e) => change({name: e.target.value})}
-              />
-            </label>
-            <b>{t('Allowed next steps')}</b>
-            <div className="loan-actions">
-              {stages
-                .filter((x) => x !== s)
-                .map((x) => (
-                  <label key={x.id}>
-                    <input
-                      type="checkbox"
-                      checked={s.next.includes(x.id)}
-                      onChange={(e) =>
-                        change({
-                          next: e.target.checked
-                            ? [...s.next, x.id]
-                            : s.next.filter((id) => id !== x.id),
-                        })
-                      }
-                    />{' '}
-                    {x.name}
-                  </label>
-                ))}
+      <div className="sort-list">
+        {stages.map((s, i) => {
+          function change(patch: Partial<Stage>) {
+            set(stages.map((x) => (x === s ? {...s, ...patch} : x)));
+          }
+          return (
+            <div key={s.id} className="field-box" data-sort={s.id}>
+              <div className="field-row">
+                {stages.length > 1 && (
+                  <Handle
+                    name={s.name || t('Status') + ' ' + (i + 1)}
+                    move={(from, to) =>
+                      set(
+                        relink(
+                          stages,
+                          reorder(
+                            stages,
+                            stages.findIndex((x) => x.id === from),
+                            stages.findIndex((x) => x.id === to),
+                          ),
+                        ),
+                      )
+                    }
+                  />
+                )}
+                <label>
+                  {i + 1}. {t('Status')}
+                  <input
+                    required
+                    maxLength={60}
+                    value={s.name}
+                    onChange={(e) => change({name: e.target.value})}
+                  />
+                </label>
+              </div>
+              <details className="ledger-rules">
+                <summary>{t('Rules')}</summary>
+                <b>{t('Allowed next steps')}</b>
+                <div className="loan-actions">
+                  {stages
+                    .filter((x) => x !== s)
+                    .map((x) => (
+                      <label key={x.id}>
+                        <input
+                          type="checkbox"
+                          checked={s.next.includes(x.id)}
+                          onChange={(e) =>
+                            change({
+                              next: e.target.checked
+                                ? [...s.next, x.id]
+                                : s.next.filter((id) => id !== x.id),
+                            })
+                          }
+                        />{' '}
+                        {x.name}
+                      </label>
+                    ))}
+                </div>
+                <b>{t('Required on save')}</b>
+                <div className="loan-actions">
+                  {(['note', 'photo', 'confirm', 'restricted'] as const).map(
+                    (k, j) => (
+                      <label key={k}>
+                        <input
+                          type="checkbox"
+                          checked={s[k]}
+                          onChange={(e) => change({[k]: e.target.checked})}
+                        />{' '}
+                        {t(
+                          [
+                            'Notes',
+                            'Photo',
+                            'Confirmation',
+                            'Manager password',
+                          ][j],
+                        )}
+                      </label>
+                    ),
+                  )}
+                </div>
+                {![...book.entries, ...(book.history ?? [])].some(
+                  (x) => x.stage === s.id,
+                ) && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      set(
+                        stages
+                          .filter((x) => x !== s)
+                          .map((x) => ({
+                            ...x,
+                            next: x.next.filter((id) => id !== s.id),
+                          })),
+                      )
+                    }
+                  >
+                    {t('Remove')}
+                  </button>
+                )}
+              </details>
             </div>
-            <b>{t('Required on save')}</b>
-            <div className="loan-actions">
-              {(['note', 'photo', 'confirm', 'restricted'] as const).map(
-                (k, j) => (
-                  <label key={k}>
-                    <input
-                      type="checkbox"
-                      checked={s[k]}
-                      onChange={(e) => change({[k]: e.target.checked})}
-                    />{' '}
-                    {t(
-                      ['Notes', 'Photo', 'Confirmation', 'Manager password'][j],
-                    )}
-                  </label>
-                ),
-              )}
-            </div>
-            {![...book.entries, ...(book.history ?? [])].some(
-              (x) => x.stage === s.id,
-            ) && (
-              <button
-                type="button"
-                onClick={() =>
-                  set(
-                    stages
-                      .filter((x) => x !== s)
-                      .map((x) => ({
-                        ...x,
-                        next: x.next.filter((id) => id !== s.id),
-                      })),
-                  )
-                }
-              >
-                {t('Remove')}
-              </button>
-            )}
-          </div>
-        );
-      })}
+          );
+        })}
+      </div>
       <button
         type="button"
         onClick={() => {
@@ -109,19 +139,15 @@ export function Designer({
       >
         + {t('Add status')}
       </button>
-      {book.guard ? (
-        <Password />
-      ) : (
-        stages.some((x) => x.restricted) && (
-          <>
-            <small>
-              {t(
-                'Set a local manager password for setup, archiving and restricted saves. Anyone with browser storage access can bypass this. No password recovery.',
-              )}
-            </small>
-            <Password setup />
-          </>
-        )
+      {!book.guard && stages.some((x) => x.restricted) && (
+        <>
+          <small>
+            {t(
+              'Set a local manager password for setup, archiving and restricted saves. Anyone with browser storage access can bypass this. No password recovery.',
+            )}
+          </small>
+          <Password setup />
+        </>
       )}
     </>
   );
@@ -166,37 +192,19 @@ export function Photo({
         onChange={(e) => {
           const file = e.target.files?.[0];
           if (!file) return;
-          const reader = new FileReader();
-          const invalid = () => {
+          if (!/^image\/(jpeg|png|webp)$/.test(file.type)) {
             fail(true);
-            wait(false);
-          };
-          if (
-            file.size > 3000000 ||
-            !/^image\/(jpeg|png|webp)$/.test(file.type)
-          ) {
-            invalid();
             return;
           }
           wait(true);
           fail(false);
-          reader.onerror = invalid;
-          reader.onload = () => {
-            const image = new Image();
-            image.onload = () => {
-              set(image.src);
-              wait(false);
-            };
-            image.onerror = invalid;
-            image.src = String(reader.result);
-          };
-          reader.readAsDataURL(file);
+          compress(file)
+            .then(set, () => fail(true))
+            .finally(() => wait(false));
         }}
       />
       {error && (
-        <small role="alert">
-          {t('Choose a JPEG, PNG or WebP under 3 MB.')}
-        </small>
+        <small role="alert">{t('Choose a JPEG, PNG or WebP photo.')}</small>
       )}
       {(pending || error) && (
         <input type="hidden" name="invalidPhoto" value="1" />

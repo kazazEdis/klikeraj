@@ -1,5 +1,7 @@
 import type {Template} from './workflow';
-import {get, update} from 'idb-keyval';
+import type {Book} from './workflow';
+import {bookKey} from './backup';
+import {del, get, set, update} from 'idb-keyval';
 
 // Transport is user-controlled. Each event signs the complete preceding
 // history and the original terms. A device key proves continuity, not identity.
@@ -53,6 +55,60 @@ export async function addLedger(
     return [...old, ledger];
   });
   return ledger;
+}
+// Templates and backups always create another ledger and never replace records.
+export async function createLedger(
+  saved: {name: string; template?: Template; book: Book},
+  reserved: string[] = [],
+) {
+  const ledger: Ledger = {
+    template: saved.template,
+    custom: true,
+    name: saved.name,
+    currency: '',
+    id: crypto.randomUUID(),
+  };
+  // Write the records first. A listed ledger must never be missing its book.
+  await set(bookKey(ledger.id), saved.book);
+  try {
+    await update<Ledger[]>(catalogKey, (old = []) => {
+      const taken = new Set(
+        [...reserved, ...old.map((l) => l.name)].map((x) => x.toLowerCase()),
+      );
+      for (let i = 2; taken.has(ledger.name.toLowerCase()); i++)
+        ledger.name = saved.name.slice(0, 60) + ' (' + i + ')';
+      return [...old, ledger];
+    });
+  } catch (error) {
+    await del(bookKey(ledger.id));
+    throw error;
+  }
+  return ledger;
+}
+export async function renameLedger(
+  id: string,
+  name: string,
+  reserved: string[] = [],
+) {
+  const next = name.trim();
+  const same = (x: string) => x.toLowerCase() === next.toLowerCase();
+  if (!next || next.length > 70 || reserved.some(same)) throw Error();
+  await update<Ledger[]>(catalogKey, (old = []) => {
+    if (
+      !old.some((l) => l.id === id) ||
+      old.some((l) => l.id !== id && same(l.name))
+    )
+      throw Error();
+    return old.map((l) => (l.id === id ? {...l, name: next} : l));
+  });
+}
+// Remove the list entry first. If the second step fails, the leftover book is
+// hidden rather than leaving a listed ledger without its records.
+export async function deleteLedger(id: string) {
+  await update<Ledger[]>(catalogKey, (old = []) =>
+    old.filter((l) => l.id !== id),
+  );
+  await del(bookKey(id));
 }
 const algorithm = {name: 'ECDSA', namedCurve: 'P-256'};
 const signing = {name: 'ECDSA', hash: 'SHA-256'};

@@ -20,9 +20,11 @@ Run `npm run verify` from the repository root. After editing [memory notes](MEMO
 
 Use Node 22.23.4 from `.node-version` with npm 10.9.9. Run `npm ci` with a writable npm cache, then `npm start`. Vite runs on port 3000. Use `npm test` for Vitest, `npm run typecheck` for strict TypeScript 7 checks of the React app, tests, service worker and Vite configuration, and `npm run preview` to serve the production build.
 
+GitHub Actions runs `npm run verify` on every pull request and on pushes to `main`. Cloudflare Pages builds separately and does not wait for that result.
+
 ## Static hosting
 
-Run `npm run build` and serve the entire `build/` directory from the domain root over HTTPS. The build generates the offline worker after Vite emits its hashed assets. Test it with `python3 -m http.server 4141 --directory build --bind 127.0.0.1` and a fresh browser profile. Open the home page, increment a counter, wait for the worker to activate, switch the browser offline and reload. Close all existing app tabs to activate a waiting update. The worker caches both language entry points, the self-hosted Inter fonts and all 14 static guides.
+Run `npm run build` and serve the entire `build/` directory from the domain root over HTTPS. The build generates the offline worker after Vite emits its hashed assets. Test it with `python3 -m http.server 4141 --directory build --bind 127.0.0.1` and a fresh browser profile. Open the home page, increment a counter, wait for the worker to activate, switch the browser offline and reload. Online visits load the published page. The saved copy is used offline or when the network takes over three seconds. A new worker activates at once and keeps the previous version's files for tabs that are still open. The worker caches both language entry points, the self-hosted Inter fonts and all 14 static guides.
 
 For [Cloudflare Pages](https://developers.cloudflare.com/pages/configuration/build-image/), use build system v3, the repository root, automatic dependency installation, build command `npm run build` and output directory `build`. Pages reads `.node-version` at the root. Check for a conflicting `NODE_VERSION` override in both production and preview settings. Leave `SKIP_DEPENDENCY_INSTALL` unset. Check the repository connection and production branch in Pages before merging.
 
@@ -38,7 +40,7 @@ For English and Croatian text use the locale context and `site/src/hr.json`. New
 
 ## Data
 
-For counter boards, browser localStorage holds one versioned workspace, including the latest 1,000 changes across boards. Undo retains up to 30 edits in memory for the current tab. Avoid concurrent edits across tabs. Scheduled resets use local midnight (Monday for weekly) and are applied when the app is open or next resumes. History statistics count additions only.
+For counter boards, browser localStorage holds one versioned workspace, including the latest 1,000 changes across boards. Undo retains up to 30 edits in memory for the current tab. Open tabs pick up each other's saved changes, and each tab stays on its own board. A change from another tab clears the undo steps. Scheduled resets use local midnight (Monday for weekly) and are applied when the app is open or next resumes. History statistics count additions only.
 
 Use Export to download all boards as JSON before switching devices or clearing browser data. Import adds separate boards or replaces all data with confirmation. CSV, PNG and print capture the current board. Snapshot links include readable data in the URL fragment. Anyone with the link can see that snapshot. Snapshot links do not sync or expire.
 
@@ -56,14 +58,18 @@ The production build generates a linked `index.md` for every sitemap page using 
 
 [Cloudflare Markdown for Agents](https://developers.cloudflare.com/fundamentals/reference/markdown-for-agents/) is an optional additional feature for eligible zones. Under Agent Readiness → Markdown for Agents, review the default Content-Signal policy before enabling Serve Markdown to AI agents. Test the deployed zone using `curl -i -H 'Accept: text/markdown' https://klikeraj.com/guides/` and check for a Markdown content type and Vary on Accept. Direct Markdown files work independently of this setting.
 
+## Reordering
+
+Drag a counter by its icon. Boards, ledgers, ledger fields and workflow steps have a dotted handle. The arrow keys move the focused handle. Entries stay in date order. The order of the ledger list is a preference of this browser and is not part of a backup.
+
 ## Ledgers
 
-Open `/ledgers/` or `/hr/ledgers/`. Custom ledgers store a user-defined schema and entries locally in IndexedDB. Carpool is an editable example. Stable field IDs preserve entries through renaming and reordering. Changes from a stale tab are rejected. Spreadsheet copy and CSV include only filtered entries. These exports do not restore the schema.
+Open `/ledgers/` or `/hr/ledgers/`. Custom ledgers store a user-defined schema and entries locally in IndexedDB. Stable field IDs preserve entries through renaming and reordering. Changes from a stale tab are rejected. Each entry shows as one row, and one tap moves it to its next status. A status that needs notes, a photo or approval opens the form instead. Spreadsheet copy and CSV include only filtered entries. These exports do not restore the schema. Use **Download full backup** at the bottom of the ledger for that.
 
 Items open the inventory tracker with optional Google sync. Columns X–Z hold category, registration photo link and asset details. Back up older sheets before editing. Currency and other loan ledgers exchange signed files manually between two browser profiles. Compare device codes with the other party independently. Signatures show key continuity only. There is no payment processing, automatic message delivery or central conflict resolution. Clearing site data removes the local signing key.
 
 ### Editable workflows
 
-Choose Inventory & logistics, Lending & borrowing, Money, Shared resources, Carpool or Custom. Review the initial fields and steps, then save. Edit fields also configures the workflow. The first status is the start. Allowed next steps may branch or loop. Required evidence and local manager approval apply on each save at that status. The manager password is a convenience for shared devices. Browser storage access bypasses it. Use the dedicated Inventory tracker for Drive permissions and team sync, or Currency and Other loans for signed bilateral exchanges.
+New ledger proposes templates for common uses, including lending, money, shared expenses, carpool, work hours, maintenance and vehicles. They are options in the Ledger type menu. A ledger made from a template is ready for entries, and Blank ledger is the last option. Add templates in `site/src/loans/workflow.ts`. Never rename an existing template key, because saved ledgers store it. Edit fields also configures the workflow. **Backup, rename or delete** is at the bottom of each ledger. Deleting one with entries downloads a full backup first. The first status is the start. Allowed next steps may branch or loop. Required evidence and local manager approval apply on each save at that status. The manager password is a convenience for shared devices. Browser storage access bypasses it. Use the dedicated Inventory tracker for Drive permissions and team sync, or Currency and Other loans for signed bilateral exchanges.
 
-Local entries keep previous versions with UTC validity intervals. Older records have an unknown start until edited. Archiving retains history. CSV exports omit image contents and do not restore the ledger. Photos remain in local storage and count toward the browser quota. Export before clearing site data.
+Local entries keep previous versions with UTC validity intervals. Older records have an unknown start until edited. Archiving retains history. CSV exports omit image contents and do not restore the ledger. **Download full backup** saves one readable JSON file with fields, steps, entries, history, photos and the salted manager password hash. **Restore a ledger backup** under **New ledger** adds it as a separate ledger. Signed exchanges have no such backup, because their signing key cannot leave the browser profile. New photos are stored as JPEG with a maximum edge of 1600 pixels and count toward the browser quota. Back up before clearing site data.

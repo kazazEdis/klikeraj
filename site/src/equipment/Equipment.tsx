@@ -18,6 +18,7 @@ import {useEffect, useRef, useState} from 'react';
 import {useLocale} from '../locale';
 import Icon from '../Icon';
 import {localDay} from '../model';
+import {useUnsaved} from '../unsaved';
 import {photoKeys, openLoans, type State, type Tool} from './register';
 import {readState, save, type Photos} from './storage';
 import {ToolForm, Inspect, Log} from './Transactions';
@@ -78,6 +79,12 @@ function PersonalEquipment({
     return () => window.removeEventListener('beforeinstallprompt', capture);
   }, []);
   const [panel, show] = useState<Panel>();
+  const typing =
+    !!panel &&
+    ['Add item', 'Edit item', 'Add list', 'Check out', 'Return'].includes(
+      panel.title,
+    );
+  const unsaved = useUnsaved(typing, t('Discard what you typed?'));
   const [busy, wait] = useState(false);
   const [error, fail] = useState('');
   const [ready, setReady] = useState(false);
@@ -725,16 +732,19 @@ function PersonalEquipment({
           ref={ref}
           aria-label={t(panel.title)}
           onCancel={(e) => {
-            if (busy || syncing) e.preventDefault();
+            if (busy || syncing || !unsaved.confirmLeave()) e.preventDefault();
             else close();
           }}
         >
-          <section key={panel.title}>
+          <section
+            key={panel.title}
+            onChange={typing ? unsaved.mark : undefined}
+          >
             <div className="row">
               <h2>{t(panel.title)}</h2>
               <button
                 disabled={busy || syncing}
-                onClick={close}
+                onClick={() => unsaved.confirmLeave() && close()}
                 aria-label={t('Close')}
               >
                 <Icon name="close" />

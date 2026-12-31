@@ -5,6 +5,7 @@ import {useLocale, LanguageSelect} from './locale';
 import {shareLink} from './Share';
 import {useState} from 'react';
 import Icon from './Icon';
+import {Handle, reorder} from './Sortable';
 import {
   modes,
   oneOf,
@@ -47,8 +48,14 @@ export function Editor({
     }
     return c;
   });
+  const [opened] = useState(item?.value);
   const [target, to] = useState(b.id);
-  const [error, fail] = useState('');
+  const [more, expand] = useState(!!item);
+  const [error, explain] = useState('');
+  function fail(message: string) {
+    explain(message);
+    expand(true);
+  }
   const only = panel === 'Set value';
   function submit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -89,12 +96,20 @@ export function Editor({
         if (item) {
           const i = a.items.findIndex((y) => y.id === item.id);
           const old = a.items[i];
+          if (!old) return false;
+          // Another tab may have counted while this form was open. Keep that
+          // progress unless the value itself was edited here.
+          if (x.value === opened)
+            updated.value = Math.min(x.max, Math.max(x.min, old.value));
+          updated.sets = old.sets;
+          updated.until = old.until;
+          updated.days = old.days;
           if (
-            old.value !== x.value ||
+            old.value !== updated.value ||
             (b.mode === 'Habit' && old.goal !== updated.goal)
           ) {
             old.goal = updated.goal;
-            record(d, old, x.value, 'Edited');
+            record(d, old, updated.value, 'Edited');
             if (b.mode === 'Habit') {
               updated.days = old.days;
             }
@@ -172,14 +187,22 @@ export function Editor({
         </label>
       )}
       <div className="fields">
-        {field('value', 'Value')}
+        {(only || item) && field('value', 'Value')}
         {!only &&
           (b.mode === 'Countdown'
             ? field('start', 'Start value', 1)
             : field('goal', 'Goal', 1))}
       </div>
       {!only && (
-        <>
+        <details
+          className="more-options"
+          open={more}
+          onToggle={(e) => expand(e.currentTarget.open)}
+          // A browser cannot point at an invalid field inside a closed section.
+          onInvalidCapture={() => expand(true)}
+        >
+          <summary>{t('More options')}</summary>
+          {!item && <div className="fields">{field('value', 'Value')}</div>}
           <div className="fields">
             {field('step', 'Step', 1)}
             {b.mode === 'Inventory' && field('batch', 'Batch size', 1)}
@@ -266,7 +289,7 @@ export function Editor({
               </button>
             ))}
           </div>
-        </>
+        </details>
       )}
       {error && <p role="alert">{error}</p>}
       <button className="primary">
@@ -295,6 +318,12 @@ export function Boards({b, data, edit, search, close}: PanelProps) {
     );
     search('');
     close();
+  }
+  function moveBoard(from: string, to: string) {
+    edit((_, d) => {
+      const at = (id: string) => d.boards.findIndex((x) => x.id === id);
+      d.boards = reorder(d.boards, at(from), at(to));
+    });
   }
   function create(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -329,26 +358,31 @@ export function Boards({b, data, edit, search, close}: PanelProps) {
     <>
       {!preset && (
         <>
-          {data.boards.map((a) => (
-            <div key={a.id} className="row">
-              <button disabled={a.archived} onClick={() => switchTo(a.id)}>
-                {a === b ? '✓ ' : ''}
-                {name(a)}
-              </button>
-              {a !== b && (
-                <button
-                  onClick={() =>
-                    edit((_, d) => {
-                      const board = d.boards.find((x) => x.id === a.id);
-                      if (board) board.archived = !a.archived;
-                    }, t('Board updated'))
-                  }
-                >
-                  {a.archived ? t('Restore') : t('Archive')}
+          <div>
+            {data.boards.map((a) => (
+              <div key={a.id} className="row board-row" data-sort={a.id}>
+                {data.boards.length > 1 && (
+                  <Handle name={name(a)} move={moveBoard} />
+                )}
+                <button disabled={a.archived} onClick={() => switchTo(a.id)}>
+                  {a === b ? '✓ ' : ''}
+                  {name(a)}
                 </button>
-              )}
-            </div>
-          ))}
+                {a !== b && (
+                  <button
+                    onClick={() =>
+                      edit((_, d) => {
+                        const board = d.boards.find((x) => x.id === a.id);
+                        if (board) board.archived = !a.archived;
+                      }, t('Board updated'))
+                    }
+                  >
+                    {a.archived ? t('Restore') : t('Archive')}
+                  </button>
+                )}
+              </div>
+            ))}
+          </div>
           <form
             key={b.id}
             onSubmit={(e) => {
