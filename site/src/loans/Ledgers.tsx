@@ -1,11 +1,15 @@
 import {preset, templates, type Template} from './workflow';
 import Custom from './Custom';
+import {onSave} from '../records';
+import {DriveStatus} from '../sync/DriveStatus';
+import {useDrive} from '../sync/session';
 import {useEffect, useState} from 'react';
 import {useLocale} from '../locale';
 import {Handle, reorder} from '../Sortable';
 import {remember, sorted} from './order';
 import {
   addLedger,
+  catalogKey,
   createLedger,
   listLedgers,
   currencies,
@@ -37,6 +41,7 @@ const summaries: Partial<Record<string, string>> = {
 export default function Ledgers() {
   const {t, lang, navigate, ledger: id, openLedger} = useLocale();
   const [ledgers, set] = useState<Ledger[]>();
+  const {account} = useDrive();
   const active = ledgers?.find((x) => x.id === id);
   const [type, choose] = useState('Lending & borrowing');
   const [creating, create] = useState(false);
@@ -55,6 +60,14 @@ export default function Ledgers() {
       });
     // Read again on return, because the open ledger may be renamed or deleted.
   }, [id]);
+  // Sync can add, rename or delete ledgers while the list is open.
+  useEffect(
+    () =>
+      onSave((key) => {
+        if (key === catalogKey) void listLedgers().then(set, () => {});
+      }),
+    [],
+  );
   async function show(ledger: Ledger) {
     set(await listLedgers());
     openLedger(ledger.id);
@@ -146,6 +159,7 @@ export default function Ledgers() {
         </button>
       </div>
       <p>{t('Choose a ledger or create one with your own fields.')}</p>
+      <DriveStatus />
       {creating && (
         <form
           className="ledger-create"
@@ -239,13 +253,16 @@ export default function Ledgers() {
             {summaries[type] && t(summaries[type]) + ' '}
             {t(
               type === 'Custom'
-                ? 'Define your own fields and steps. Saved in this browser only.'
+                ? 'Define your own fields and steps.'
                 : type in summaries
-                  ? 'Ready to use. You can change fields and steps later. Saved in this browser only.'
+                  ? 'Ready to use. You can change fields and steps later.'
                   : type === 'Inventory tracker'
                     ? 'Track tagged items, photos and returns. Switching inventories ends your Google session.'
                     : 'Request and confirm with a friend using signed files. Each person keeps a local copy.',
             )}
+            {(type === 'Custom' || type in summaries) &&
+              !account &&
+              ' ' + t('Saved in this browser only.')}
           </small>
           <button className="primary" disabled={busy}>
             {t('Create ledger')}

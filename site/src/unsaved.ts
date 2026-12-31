@@ -8,6 +8,8 @@ interface Guard {
 let guard: Guard | undefined;
 // Navigation asks here before it unmounts a form with typed values.
 export const canLeave = () => !guard || guard.check();
+// Sync waits while a form is open.
+export const editing = () => !!guard;
 // A declined Back has already changed the address. Put the form's one back.
 export function stay() {
   if (guard) history.pushState(guard.state, '', guard.url);

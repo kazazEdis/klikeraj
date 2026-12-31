@@ -1,5 +1,5 @@
 import {useEffect, useState} from 'react';
-import {change as store, read} from '../records';
+import {change as store, onSave, read} from '../records';
 import {useLocale} from '../locale';
 import Icon from '../Icon';
 import {TableExport} from '../TableExport';
@@ -11,6 +11,9 @@ import {chronological, formatAmount, suggestions, summarize} from './entries';
 import type {Ledger} from './ledger';
 import {bookKey} from './backup';
 import Manage from './Manage';
+import {DriveClashes, DriveStatus} from '../sync/DriveStatus';
+import {useDrive} from '../sync/session';
+import {withdraw} from '../sync/merge';
 
 import {
   types,
@@ -60,8 +63,9 @@ export default function Custom({
   const [filter, filterBy] = useState('');
   const [measure, sumBy] = useState('');
   const [steps, showSteps] = useState(false);
-  // The book before the last one-tap step, for undo.
-  const [previous, keep] = useState<{book: Book; label: string}>();
+  // The entry moved by the last one-tap step, for undo.
+  const [previous, keep] = useState<{id: string; label: string}>();
+  const drive = useDrive();
   const unsaved = useUnsaved(!!entry || !!fields, t('Discard what you typed?'));
   const salt = book?.salt ?? key;
   const stages = book?.stages ?? [];
@@ -82,6 +86,23 @@ export default function Custom({
       })
       .catch(() => fail(storageError));
   }, [key]);
+  // Show what sync brought in. A design being edited keeps its old revision,
+  // so saving it over newer changes is refused.
+  useEffect(() => {
+    if (fields) return;
+    let live = true;
+    const stop = onSave((saved) => {
+      if (saved !== key) return;
+      void read<Book>(key).then((value) => {
+        if (live && value)
+          set((old) => (old && old.revision >= value.revision ? old : value));
+      });
+    });
+    return () => {
+      live = false;
+      stop();
+    };
+  }, [key, !!fields]);
   async function save(next: Book, stay = false) {
     wait(true);
     keep(undefined);
@@ -123,7 +144,7 @@ export default function Custom({
     }
     const {id, values} = row;
     if (await save(revise(book, {id, values, stage: step.id}), true))
-      keep({book, label: step.name});
+      keep({id, label: step.name});
   }
   const used = (f: Field) =>
     book &&
@@ -155,11 +176,18 @@ export default function Custom({
     <div className="loans">
       <button onClick={back}>← {t('Ledgers')}</button>
       <h1>{ledger.name}</h1>
-      <p>
-        {t(
-          'Saved only in this browser. Download a full backup before clearing browser data.',
-        )}
-      </p>
+      {drive.account ? (
+        <DriveStatus />
+      ) : (
+        <p>
+          {t(
+            'Saved only in this browser. Download a full backup before clearing browser data.',
+          )}
+        </p>
+      )}
+      {book && !fields && !entry && (
+        <DriveClashes ledger={ledger.id} {...{book, save, busy}} />
+      )}
       {error && <p role="alert">{t(error)}</p>}
       {book && fields && (
         <form
@@ -205,6 +233,7 @@ export default function Custom({
             }
             save({
               ...book,
+              designed: Date.now(),
               guard,
               stages: draft.map((s) => ({...s, name: s.name.trim()})),
               fields: fields.map((f) => ({...f, name: f.name.trim()})),
@@ -528,7 +557,7 @@ export default function Custom({
                 <button
                   disabled={busy}
                   onClick={() =>
-                    void save({...previous.book, revision: book.revision}, true)
+                    void save(withdraw(book, previous.id), true)
                   }
                 >
                   <Icon name="undo" size={17} /> {t('Undo')}

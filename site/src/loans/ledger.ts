@@ -26,8 +26,10 @@ export interface Ledger {
   id: string;
   name: string;
   currency: string;
+  // When the name was last changed. Sync keeps the newest.
+  named?: number;
 }
-const catalogKey = 'klikeraj-ledger-list-v1';
+export const catalogKey = 'klikeraj-ledger-list-v1';
 export async function listLedgers() {
   return (await read<Ledger[]>(catalogKey)) ?? [];
 }
@@ -105,7 +107,7 @@ export async function renameLedger(
       old.some((l) => l.id !== id && same(l.name))
     )
       throw Error();
-    return old.map((l) => (l.id === id ? {...l, name: next} : l));
+    return old.map((l) => (l.id === id ? {...l, name: next, named: Date.now()} : l));
   });
 }
 // Remove the list entry first. If the second step fails, the leftover book is

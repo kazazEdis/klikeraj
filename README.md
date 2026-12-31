@@ -62,6 +62,12 @@ The production build generates a linked `index.md` for every sitemap page using 
 
 With a mouse, drag any part of a counter, ledger or board except the plus and minus buttons. On a touch screen, drag a counter by its icon and other rows by their dotted handle. Ledger fields and workflow steps always use the handle. The arrow keys move the focused handle. Entries stay in date order. The order of the ledger list is a preference of this browser and is not part of a backup.
 
+## Logging in with Google Drive
+
+**Log in** in the header connects the user's own Google Drive. Klikeraj has no accounts or database of its own. Custom ledgers, their history and photos are copied to a Klikeraj folder there and combined across devices. Counters, signed loans and inventories are not included. The button appears at an address with `?drive`, for example `/ledgers/?drive`, and stays for a browser that has logged in. It uses the same `VITE_GOOGLE_CLIENT_ID` as the [inventory](docs/inventory.md). See the [decision](docs/decisions/0002-sync-through-the-users-google-drive.md).
+
+The user logs in again after a reload or about an hour. Changes made meanwhile stay in the browser. When two devices changed the same entry, the ledger shows both versions and asks which one to keep. Logging out can also remove the synced ledgers from a shared computer.
+
 ## Ledgers
 
 Open `/ledgers/` or `/hr/ledgers/`. Custom ledgers store a user-defined schema and entries locally in IndexedDB. Stable field IDs preserve entries through renaming and reordering. Changes from a stale tab are rejected. Each entry shows as one row, and one tap moves it to its next status. A status that needs notes, a photo or approval opens the form instead. Spreadsheet copy and CSV include only filtered entries. These exports do not restore the schema. Use **Download full backup** at the bottom of the ledger for that.

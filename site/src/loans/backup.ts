@@ -102,6 +102,8 @@ export function unpack(raw: string): {
     stages = [],
     guard,
     salt,
+    designed,
+    dropped,
   } = data.book;
   if (!Array.isArray(fields) || !fields.length || !fields.every(validField))
     throw Error('Invalid fields');
@@ -118,6 +120,11 @@ export function unpack(raw: string): {
     !validStages(stages, entries) ||
     !optional(guard, (x) => text(x, 100)) ||
     !optional(salt, (x) => text(x, 100)) ||
+    !optional(designed, (x) => Number.isSafeInteger(x)) ||
+    !optional(
+      dropped,
+      (x) => Array.isArray(x) && x.every((key) => text(key, 100)),
+    ) ||
     (!!guard && !salt)
   )
     throw Error('Invalid backup');
@@ -134,6 +141,8 @@ export function unpack(raw: string): {
       stages,
       guard: guard as string | undefined,
       salt: salt as string | undefined,
+      designed: designed as number | undefined,
+      dropped: dropped as string[] | undefined,
     },
   };
 }
