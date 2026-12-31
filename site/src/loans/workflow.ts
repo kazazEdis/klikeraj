@@ -158,6 +158,14 @@ export function preset(type: Template, t: (s: string) => string) {
   );
   return {fields, stages};
 }
+// A plain sequence follows its new order. Custom branches keep their links.
+export function relink(before: Stage[], after: Stage[]) {
+  const following = (list: Stage[], i: number) =>
+    list.slice(i + 1, i + 2).map((s) => s.id);
+  return before.every((s, i) => s.next.join() === following(before, i).join())
+    ? after.map((s, i) => ({...s, next: following(after, i)}))
+    : after;
+}
 export function destinations(stages: Stage[], row: Entry) {
   const current = stages.find((s) => s.id === row.stage);
   return current

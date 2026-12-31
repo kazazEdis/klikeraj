@@ -3,7 +3,7 @@ import {useLocale} from '../locale';
 import {TableExport} from '../TableExport';
 import {compress} from '../photo';
 import {Handle, reorder} from '../Sortable';
-import {stage, type Stage, type Book, type Entry} from './workflow';
+import {relink, stage, type Stage, type Book, type Entry} from './workflow';
 export function Designer({
   stages,
   set,
@@ -34,10 +34,13 @@ export function Designer({
                     name={s.name || t('Status') + ' ' + (i + 1)}
                     move={(from, to) =>
                       set(
-                        reorder(
+                        relink(
                           stages,
-                          stages.findIndex((x) => x.id === from),
-                          stages.findIndex((x) => x.id === to),
+                          reorder(
+                            stages,
+                            stages.findIndex((x) => x.id === from),
+                            stages.findIndex((x) => x.id === to),
+                          ),
                         ),
                       )
                     }

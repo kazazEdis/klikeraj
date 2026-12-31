@@ -1,7 +1,14 @@
 import {beforeEach, expect, test} from 'vitest';
 import {chronological, suggestions, summarize} from './entries';
 import {remember, sorted} from './order';
-import {preset, revise, type Book, type Template} from './workflow';
+import {
+  preset,
+  relink,
+  revise,
+  validStages,
+  type Book,
+  type Template,
+} from './workflow';
 
 function make(type: Template, rows: Record<string, string>[]) {
   let book: Book = {revision: 1, entries: [], ...preset(type, (x) => x)};
@@ -59,6 +66,15 @@ test('suggests known people across fields without duplicates', () => {
   expect(suggestions(book, lender)).toEqual(['ivo', 'Mia', 'Ana']);
   const date = book.fields.find((f) => f.kind === 'Date')!;
   expect(suggestions(book, date)).toEqual([]);
+});
+
+test('reordered steps stay connected and keep custom branches', () => {
+  const {stages} = preset('Shared resources', (x) => x);
+  const turned = relink(stages, [...stages].reverse());
+  expect(validStages(turned, [])).toBe(true);
+  expect(turned.at(-1)!.next).toEqual([]);
+  const loop = stages.map((s) => ({...s, next: [stages[0].id]}));
+  expect(relink(loop, [...loop].reverse())).toEqual([...loop].reverse());
 });
 
 beforeEach(() => localStorage.clear());
