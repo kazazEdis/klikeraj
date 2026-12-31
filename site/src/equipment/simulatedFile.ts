@@ -100,8 +100,9 @@ export class SimulatedFile {
       return Response.json({
         files: [...this.files]
           .filter(([, x]) => x.owner === who && x.mimeType.endsWith('gzip'))
-          .map(([id, {name}]) => ({
-            ...{id, name, modifiedTime: '2027-01-02T08:00:00.000Z'},
+          .map(([id, {name, editors}]) => ({
+            ...{id, name, shared: editors.size > 0},
+            modifiedTime: '2027-01-02T08:00:00.000Z',
           })),
       });
     const file = this.files.get(id);

@@ -1,7 +1,10 @@
 import {useEffect, useState} from 'react';
 import {useLocale} from '../locale';
+import {readState as readSync} from '../sync/ledgers';
 import {syncNow} from '../sync/session';
 import {addressOf, fileAt} from './access';
+import {movedTo} from './DrivePanels';
+import {inventoryId} from './inventories';
 import {client, configured, loadGoogle, signIn} from './google';
 import {discard, move, openAt, sharedFiles, stopSharing} from './moves';
 import type {State} from './register';
@@ -27,10 +30,26 @@ export const fileTexts = {
   Unavailable:
     'The shared file is not available. Check the account you logged in with.',
   'Not synced':
-    'Could not get the latest changes from your other devices. Check your connection and try again.',
+    'Could not get the latest changes from your other devices. Check your connection and the login at the top, and try again.',
   Newer:
-    'Newer changes arrived from your other device. Check them and try again.',
+    'Newer changes arrived from your other device. Close this window, check them and try again.',
 };
+const sheetTexts = Object.fromEntries(
+  ['403', '404', 'Unavailable', 'Owner only'].map((reason) => [
+    reason,
+    'Your Google login cannot open this sheet. Log in with the account that owns it.',
+  ]),
+);
+// Another device may have added handoffs or moved the inventory already. A
+// second move would split it.
+export async function settled(data: State, stopping = false) {
+  await syncNow();
+  if ((await readState()).revision !== data.revision) throw Error('Newer');
+  const known = (await readSync())?.inventories?.[inventoryId];
+  const place = movedTo(addressOf(data.link), known);
+  // Both devices may stop sharing.
+  if (place || (place === '' && !stopping)) throw Error('Newer');
+}
 const moveFailed = 'Could not move the inventory. Nothing changed here.';
 const openFailed =
   'Could not open the shared inventory. Check your connection and account.';
@@ -114,7 +133,7 @@ function Open({
             await commit(state, photos);
           },
           openFailed,
-          fileTexts,
+          fileAt(address) ? fileTexts : {...fileTexts, ...sheetTexts},
         )
       }
     >
@@ -132,11 +151,7 @@ export function ShareFile(props: Actions & Session) {
   async function start() {
     if (sheet && !confirm(t('Move this inventory from the sheet to a file?')))
       return;
-    if (!sheet) {
-      // Handoffs from the owner's other devices belong in the file too.
-      await syncNow();
-      if ((await readState()).revision !== data.revision) throw Error('Newer');
-    }
+    await settled(data);
     const next: State = await move(token, data, 'file');
     try {
       await commit(next);
@@ -164,6 +179,7 @@ export function ShareFile(props: Actions & Session) {
                 moveFailed,
                 sheet
                   ? {
+                      ...fileTexts,
                       Conflict:
                         'The sheet has newer changes. Choose Refresh and try again.',
                     }
@@ -199,7 +215,8 @@ export function ShareFile(props: Actions & Session) {
               label={
                 t('Last changed') +
                 ' ' +
-                new Date(x.modifiedTime).toLocaleString(lang)
+                new Date(x.modifiedTime).toLocaleString(lang) +
+                (x.shared ? ' · ' + t('Shared with coworkers') : '')
               }
             />
           ))}
@@ -248,16 +265,19 @@ export function SharedFile({
   // Follow the other device first. Any other choice would split the inventory.
   if (moved)
     return (
-      <Open
-        {...props}
-        primary
-        address={moved}
-        label={
-          fileAt(moved)
-            ? 'Open the shared inventory'
-            : 'Load from Google Sheets'
-        }
-      />
+      <>
+        <Open
+          {...props}
+          primary
+          address={moved}
+          label={
+            fileAt(moved)
+              ? 'Open the shared inventory'
+              : 'Load from Google Sheets'
+          }
+        />
+        <button onClick={() => setToken('')}>{t('End Google session')}</button>
+      </>
     );
   if (!link) return null;
   return (
@@ -298,6 +318,7 @@ export function SharedFile({
                   )
                 )
                   return;
+                await settled(data);
                 await commit(await move(token, data));
               },
               moveFailed,
@@ -320,6 +341,7 @@ export function SharedFile({
                 )
               )
                 return;
+              await settled(data, true);
               await commit(await stopSharing(token, data));
             },
             moveFailed,

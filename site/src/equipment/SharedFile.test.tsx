@@ -4,7 +4,7 @@ import {expect, test, vi} from 'vitest';
 import type {KnownInventory} from '../sync/inventories';
 import {movedTo} from './DrivePanels';
 import {empty, type State} from './register';
-import {SharedFile} from './SharedFile';
+import {settled, SharedFile} from './SharedFile';
 
 const link = {
   ...{id: 'shared-0000001', folder: 'folder-0000001', files: {}},
@@ -32,6 +32,34 @@ async function buttons(data: State, moved?: string) {
   return found;
 }
 
+const stored = vi.hoisted(() => ({known: undefined as unknown, fail: false}));
+vi.mock('../sync/session', () => ({
+  syncNow: async () => {
+    if (stored.fail) throw Error('Not synced');
+  },
+}));
+vi.mock('../sync/ledgers', () => ({
+  readState: async () => ({inventories: {'': stored.known}}),
+}));
+vi.mock('./storage', () => ({
+  backup: async () => {},
+  readState: async () => ({revision: 'now'}),
+  inventoryKey: () => '',
+}));
+test('a move first checks what the other devices did', async () => {
+  const data = {...empty, revision: 'now'};
+  await settled(data);
+  stored.known = known('file:' + link.id, '');
+  await expect(settled(data)).rejects.toThrow('Newer');
+  const here = {...data, link};
+  stored.known = known('', 'file:' + link.id);
+  await expect(settled(here)).rejects.toThrow('Newer');
+  await settled(here, true);
+  stored.known = undefined;
+  await expect(settled({...data, revision: 'old'})).rejects.toThrow('Newer');
+  stored.fail = true;
+  await expect(settled(data)).rejects.toThrow('Not synced');
+});
 test('a device only follows a move made on another one', async () => {
   const here = 'file:' + link.id;
   expect(movedTo(here, known(here, here))).toBeUndefined();
@@ -41,8 +69,12 @@ test('a device only follows a move made on another one', async () => {
   const data = {...empty, link};
   expect(await buttons(data, 'sheet-00000001')).toEqual([
     'Load from Google Sheets',
+    'End Google session',
   ]);
-  expect(await buttons(empty, here)).toEqual(['Open the shared inventory']);
+  expect(await buttons(empty, here)).toEqual([
+    'Open the shared inventory',
+    'End Google session',
+  ]);
   // Moved to the owner's own Drive.
   expect(await buttons(data, '')).toEqual([
     'Stop sharing',

@@ -154,7 +154,15 @@ test('the owner keeps pending changes when a coworker was faster', async () => {
 });
 test('an answer lost before the next change is no conflict', async () => {
   const shared = await move(token, own, 'file');
-  const one = await pending(shared, '1');
+  const {evolve} = await import('./history');
+  const time = '2027-01-01T08:00:00.000Z';
+  const check = {time, condition: 'Good' as const, note: '', photo: 'p1'};
+  const lent = handoff(shared, shared.tools[0], 'Ivo', check, false);
+  const one = {
+    ...shared,
+    ...project(evolve(shared, {...shared, ...lent})),
+    link: shared.link!,
+  };
   await storeOf(shared.link!).publish(token, one);
   const two = await pending(one, '2');
   const {state} = (await catchUp(token, two))!;
@@ -189,7 +197,9 @@ test('a second device follows a move and brings its pending changes', async () =
 });
 test('the owner can find a shared inventory again', async () => {
   const {link} = await move(token, own, 'file');
-  expect((await sharedFiles(token)).map((x) => x.id)).toEqual([link!.id]);
+  expect((await sharedFiles(token)).map((x) => [x.id, x.shared])).toEqual([
+    [link!.id, false],
+  ]);
   expect(await sharedFiles(guest)).toEqual([]);
 });
 test('the owner decides when both changed the same item', async () => {

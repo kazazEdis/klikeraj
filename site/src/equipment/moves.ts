@@ -86,10 +86,14 @@ function rebase(data: Linked, remote: Remote): State | undefined {
 // Brings the owner's pending changes onto the newest shared inventory.
 export async function catchUp(token: string, data: Linked) {
   const remote = await storeOf(data.link).pull(token, data.link.id);
-  const state = rebase(data, remote);
+  const state = rebase(
+    {...data, link: copied(data, data.link, remote)},
+    remote,
+  );
   return state && {state, photos: remote.photos};
 }
-// A move copies the history, but to another folder with new photo files.
+// Names the photo files of rows that arrived in the shared inventory. A move
+// also puts them in another folder.
 function copied(data: State, link: Link, remote: Remote): Link {
   const files = {...link.files};
   const now = new Map(remote.data.rows.map((row) => [row.id, row]));
@@ -133,7 +137,7 @@ export async function openAt(token: string, data: State, address: string) {
 export async function sharedFiles(token: string) {
   const query = new URLSearchParams({
     q: `mimeType='${packed}' and 'me' in owners and trashed=false`,
-    fields: 'files(id,name,modifiedTime)',
+    fields: 'files(id,name,modifiedTime,shared)',
     orderBy: 'modifiedTime desc',
     pageSize: '100',
   });
@@ -141,7 +145,14 @@ export async function sharedFiles(token: string) {
     await request(token, 'https://www.googleapis.com/drive/v3/files?' + query)
   ).json();
   if (!isObject(found) || !Array.isArray(found.files)) throw Error('Response');
-  return (found.files as {id: string; name: string; modifiedTime: string}[])
+  return (
+    found.files as {
+      id: string;
+      name: string;
+      modifiedTime: string;
+      shared: boolean;
+    }[]
+  )
     .filter((x) => !x.name.includes('save check'))
-    .map(({id, modifiedTime}) => ({id, modifiedTime}));
+    .map(({id, modifiedTime, shared}) => ({id, modifiedTime, shared}));
 }
