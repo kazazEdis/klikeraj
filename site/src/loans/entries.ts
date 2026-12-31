@@ -48,7 +48,15 @@ export function formatDay(day: string, lang: string) {
   const date = new Date(day + 'T00:00');
   return Number.isNaN(+date)
     ? day
-    : date.toLocaleDateString(lang, {dateStyle: 'medium'});
+    : date.toLocaleDateString(lang, {
+        day: 'numeric',
+        month: 'short',
+        // This year goes without saying and leaves room for the amount.
+        year:
+          date.getFullYear() === new Date().getFullYear()
+            ? undefined
+            : 'numeric',
+      });
 }
 // Newest date first, then newest entry. Saving a step must not move a row.
 export function chronological(book: Book) {

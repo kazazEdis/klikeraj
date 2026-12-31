@@ -171,37 +171,57 @@
 .loans .ledger-tools {
   margin-bottom: 14px;
 }
-.loans .entry {
-  display: flex;
-  align-items: start;
+.entries {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
   gap: 8px;
+}
+/* Rows share the step column, so amounts line up with or without a step.
+   The container type of counter cards would turn the subgrid off. */
+.loans .entry {
+  container-type: normal;
+  gap: 8px;
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-columns: subgrid;
+  align-items: start;
   padding: 6px 8px 6px 16px;
-  margin: 8px 0;
+  margin: 0;
 }
 .loans .entry > details {
-  flex: 1;
-  min-width: 0;
   padding: 0;
   border: 0;
   background: none;
 }
 .entry summary {
   display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 12px;
   list-style: none;
   padding: 6px 0;
 }
 .entry summary::-webkit-details-marker {
   display: none;
 }
-.entry-title {
-  display: flex;
-  justify-content: space-between;
-  gap: 12px;
+.entry summary b,
+.entry .amount {
+  font-size: 16px;
+  font-weight: 650;
 }
-.entry-title b:first-child {
-  min-width: 0;
+.loans .entry:has(> details:not([open])) {
+  align-items: center;
 }
-.entry-title b:nth-child(2) {
+.entry details:not([open]) b {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+.entry .amount {
+  grid-area: 1 / 2 / 3;
+  font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
 .entry summary small {
@@ -213,9 +233,8 @@
   text-overflow: ellipsis;
 }
 .entry-step {
-  flex: none;
-  max-width: 40%;
   margin-block: 7px;
+  max-width: 130px;
   border: 1px solid var(--line);
   font-size: 13px;
 }

@@ -8,7 +8,7 @@ Run `npm run verify` followed by `npm run metrics` from the repository root. The
 | initialGzipBytes | 77,646 | Reduce | Sum of separately gzipped script and module preload assets in built home HTML |
 | bilingualPairs | 16 | Maintain or expand | English sitemap routes with a Croatian counterpart, subject to the SEO checks |
 
-Loading Croatian text separately reduced initialGzipBytes from 77,642 to 62,206. Drag to reorder and unsaved-entry warnings brought it to 63,628. Both were measured on Node 22.24.0 with the same lockfile. Croatian pages preload that text as an extra 15.9 kB file, so their total is about the same as before. The offline worker still caches it for everyone.
+Loading Croatian text separately reduced initialGzipBytes from 77,642 to 62,206. Drag to reorder and unsaved-entry warnings brought it to 63,622. Both were measured on Node 22.24.0 with the same lockfile. Croatian pages preload that text as an extra 15.9 kB file, so their total is about the same as before. The offline worker still caches it for everyone.
 
 Use `node scripts/metrics.mjs initialGzipBytes` for one scalar. The other metric names work the same way. Malformed notes or missing inputs fail the command. The indexed note count is diagnostic only.
 

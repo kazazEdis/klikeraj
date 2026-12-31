@@ -1,5 +1,5 @@
 import {beforeEach, expect, test} from 'vitest';
-import {chronological, suggestions, summarize} from './entries';
+import {chronological, formatDay, suggestions, summarize} from './entries';
 import {remember, sorted} from './order';
 import {
   preset,
@@ -27,7 +27,7 @@ function make(type: Template, rows: Record<string, string>[]) {
 test('a row names the entry, its amount and the remaining facts', () => {
   const book = make('Shared expenses', [
     {
-      Date: '2026-12-30',
+      Date: '2024-12-30',
       Description: 'Power',
       'Paid by': 'Ana',
       'Amount (€)': '1050.5',
@@ -36,12 +36,17 @@ test('a row names the entry, its amount and the remaining facts', () => {
   expect(summarize(book, book.entries[0], 'en')).toEqual({
     title: 'Power',
     amount: '1,050.50 €',
-    meta: 'Paid · Dec 30, 2026 · Ana',
+    meta: 'Paid · Dec 30, 2024 · Ana',
   });
   const debt = make('Money', [{Borrower: 'Ana', Lender: 'Ivo'}]);
   expect(summarize(debt, debt.entries[0], 'en').title).toBe('Ana · Ivo');
   const only = {...debt, entries: [{id: 'x', values: {}}]};
   expect(summarize(only, only.entries[0], 'en').title).toBe('—');
+});
+test('the current year is left out of a row', () => {
+  const year = new Date().getFullYear();
+  expect(formatDay(year + '-03-05', 'en')).toBe('Mar 5');
+  expect(formatDay(year - 1 + '-03-05', 'en')).toBe('Mar 5, ' + (year - 1));
 });
 test('moving an entry one step keeps its place in the list', () => {
   const day = {Date: '2026-12-30', 'Paid by': 'Ana'};

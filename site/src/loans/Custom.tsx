@@ -634,110 +634,115 @@ export default function Custom({
                 {!visible.length && total > 0 && (
                   <p>{t('No matching entries.')}</p>
                 )}
-                {visible.map((row) => {
-                  const {title, amount, meta} = summarize(book, row, lang);
-                  const step = stages.length
-                    ? destinations(stages, row).find((s) => s.id !== row.stage)
-                    : undefined;
-                  return (
-                    <article key={row.id} className="entry">
-                      <details>
-                        <summary>
-                          <span className="entry-title">
+                <div className="entries">
+                  {visible.map((row) => {
+                    const {title, amount, meta} = summarize(book, row, lang);
+                    const step = stages.length
+                      ? destinations(stages, row).find(
+                          (s) => s.id !== row.stage,
+                        )
+                      : undefined;
+                    return (
+                      <article key={row.id} className="entry">
+                        <details>
+                          <summary>
                             <b>{title}</b>
-                            {amount && <b>{amount}</b>}
-                          </span>
-                          <small>{meta}</small>
-                        </summary>
-                        {row.note}
-                        {row.photo && (
-                          <img src={row.photo} width="160" alt={t('Photo')} />
-                        )}
-                        {book.fields.map(
-                          (f) =>
-                            row.values[f.id] && (
-                              <div key={f.id}>
-                                <small>{f.name}</small>
-                                <div style={{whiteSpace: 'pre-wrap'}}>
-                                  {f.kind === 'Photo' ? (
-                                    <img
-                                      width="160"
-                                      src={row.values[f.id]}
-                                      alt={f.name}
-                                    />
-                                  ) : (
-                                    row.values[f.id]
-                                  )}
+                            <small>{meta}</small>
+                            {amount && <span className="amount">{amount}</span>}
+                          </summary>
+                          {row.note}
+                          {row.photo && (
+                            <img src={row.photo} width="160" alt={t('Photo')} />
+                          )}
+                          {book.fields.map(
+                            (f) =>
+                              row.values[f.id] && (
+                                <div key={f.id}>
+                                  <small>{f.name}</small>
+                                  <div style={{whiteSpace: 'pre-wrap'}}>
+                                    {f.kind === 'Photo' ? (
+                                      <img
+                                        width="160"
+                                        src={row.values[f.id]}
+                                        alt={f.name}
+                                      />
+                                    ) : (
+                                      row.values[f.id]
+                                    )}
+                                  </div>
                                 </div>
+                              ),
+                          )}
+                          <div className="loan-actions">
+                            <button disabled={busy} onClick={() => change(row)}>
+                              {t('Edit')}
+                            </button>
+                            <button
+                              disabled={busy}
+                              onClick={() => archive(row.id)}
+                            >
+                              {t('Archive')}
+                            </button>
+                          </div>
+                          {archiving === row.id && (
+                            <form
+                              onSubmit={async (e) => {
+                                e.preventDefault();
+                                const data = new FormData(e.currentTarget);
+                                const authorized =
+                                  !!book.guard &&
+                                  (await passcode(
+                                    String(data.get('password')),
+                                    salt,
+                                  )) === book.guard;
+                                if (book.guard && !authorized) {
+                                  fail('Incorrect manager password.');
+                                  window.scrollTo(0, 0);
+                                  return;
+                                }
+                                save(
+                                  revise(
+                                    book,
+                                    {...row, archived: true},
+                                    authorized,
+                                  ),
+                                );
+                              }}
+                            >
+                              <p>
+                                {t('Archive this entry? History will be kept.')}
+                              </p>
+                              {book.guard && <Password />}
+                              <div className="loan-actions">
+                                <button disabled={busy} className="primary">
+                                  {t('Archive')}
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => archive('')}
+                                >
+                                  {t('Cancel')}
+                                </button>
                               </div>
-                            ),
-                        )}
-                        <div className="loan-actions">
-                          <button disabled={busy} onClick={() => change(row)}>
-                            {t('Edit')}
-                          </button>
+                            </form>
+                          )}
+                        </details>
+                        {step && (
                           <button
+                            className="entry-step"
                             disabled={busy}
-                            onClick={() => archive(row.id)}
+                            aria-label={
+                              title + ': ' + t('move to') + ' ' + step.name
+                            }
+                            onClick={() => void advance(row, step)}
                           >
-                            {t('Archive')}
+                            → {step.name}
                           </button>
-                        </div>
-                        {archiving === row.id && (
-                          <form
-                            onSubmit={async (e) => {
-                              e.preventDefault();
-                              const data = new FormData(e.currentTarget);
-                              const authorized =
-                                !!book.guard &&
-                                (await passcode(
-                                  String(data.get('password')),
-                                  salt,
-                                )) === book.guard;
-                              if (book.guard && !authorized) {
-                                fail('Incorrect manager password.');
-                                window.scrollTo(0, 0);
-                                return;
-                              }
-                              save(
-                                revise(
-                                  book,
-                                  {...row, archived: true},
-                                  authorized,
-                                ),
-                              );
-                            }}
-                          >
-                            <p>
-                              {t('Archive this entry? History will be kept.')}
-                            </p>
-                            {book.guard && <Password />}
-                            <div className="loan-actions">
-                              <button disabled={busy} className="primary">
-                                {t('Archive')}
-                              </button>
-                              <button type="button" onClick={() => archive('')}>
-                                {t('Cancel')}
-                              </button>
-                            </div>
-                          </form>
                         )}
-                      </details>
-                      {step && (
-                        <button
-                          className="entry-step"
-                          disabled={busy}
-                          aria-label={
-                            title + ': ' + t('move to') + ' ' + step.name
-                          }
-                          onClick={() => void advance(row, step)}
-                        >
-                          → {step.name}
-                        </button>
-                      )}
-                    </article>
-                  );
-                })}
+                      </article>
+                    );
+                  })}
+                </div>
               </>
             )}
             <Manage {...{ledger, book, reserved, renamed}} removed={back} />
