@@ -5,7 +5,6 @@ import {bookKey} from '../loans/backup';
 import {catalogKey} from '../loans/ledger';
 import {editing} from '../unsaved';
 import {connect} from './drive';
-import {rememberDrive} from './gate';
 import {
   forget,
   readState,
@@ -49,7 +48,6 @@ let again = false;
 
 async function reload() {
   const state = await readState();
-  rememberDrive(!!state);
   update({
     account: state?.account ?? '',
     synced: state?.synced,

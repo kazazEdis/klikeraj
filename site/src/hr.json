@@ -813,5 +813,6 @@
   "Use this on a shared computer. Ledgers with changes that are not in your Drive yet stay here.": "Za zajednička računala. Evidencije s izmjenama koje još nisu na disku ostaju ovdje.",
   "This browser syncs with another Google account. Sign in with that account or log out first.": "Ovaj se preglednik sinkronizira s drugim Google računom. Prijavi se tim računom ili se prvo odjavi.",
   "You log in again after about an hour or when you reload the page. Changes made while logged out wait in this browser.": "Prijavu treba ponoviti nakon otprilike sat vremena ili kad ponovno učitaš stranicu. Izmjene napravljene bez prijave čekaju u ovom pregledniku.",
-  "Withdraw the permission at Google too": "Ukini i dozvolu kod Googlea"
+  "Withdraw the permission at Google too": "Ukini i dozvolu kod Googlea",
+  "Login did not load. Try again": "Prijava se nije učitala. Pokušaj ponovno"
 }

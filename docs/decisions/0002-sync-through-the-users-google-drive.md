@@ -22,4 +22,4 @@ A backend run by Klikeraj would give smoother sync and teamwork, but Klikeraj wo
 
 ## Status
 
-Ledgers sync. Counters do not yet. The login is offered only at an address with `?drive`, such as `/ledgers/?drive`, until it covers counters and the owner has tried it with real Google accounts. A browser that logged in keeps the button.
+Ledgers sync. Counters do not yet. The login is offered only at an address with `?drive`, such as `/ledgers/?drive`, until it covers counters and the owner has tried it with real Google accounts. That address opens the dialog itself, and the browser then keeps the button.

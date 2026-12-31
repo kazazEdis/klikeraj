@@ -4,6 +4,7 @@ import Icon from '../Icon';
 import {configured} from '../google';
 import {useLocale} from '../locale';
 import {DriveStatus} from './DriveStatus';
+import {driveLink} from './gate';
 import {begin, disconnect, prepare, useDrive} from './session';
 import './account.css';
 
@@ -12,7 +13,16 @@ import './account.css';
 export default function Account() {
   const {t} = useLocale();
   const drive = useDrive();
-  const [open, show] = useState(false);
+  // The login address opens the dialog itself, once.
+  const [open, show] = useState(driveLink && configured);
+  useEffect(() => {
+    if (!open) return;
+    if (!drive.ready) void prepare();
+    const url = new URL(location.href);
+    if (!url.searchParams.has('drive')) return;
+    url.searchParams.delete('drive');
+    history.replaceState(history.state, '', url);
+  }, [open]);
   if (!configured) return null;
   const label = drive.signedIn
     ? drive.busy
@@ -29,10 +39,7 @@ export default function Account() {
         aria-label={
           drive.signedIn ? t('Google Drive') + ' · ' + t(label) : undefined
         }
-        onClick={() => {
-          show(true);
-          if (!drive.ready) void prepare();
-        }}
+        onClick={() => show(true)}
       >
         <Icon name="cloud" />
         <span>{t(label)}</span>

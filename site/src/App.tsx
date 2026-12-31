@@ -37,8 +37,16 @@ import {
 const Loans = lazy(() => import('./loans/Ledgers'));
 // Counting must keep working when the login cannot load.
 const Account = lazy(() =>
-  import('./sync/Account').catch(() => ({default: () => null})),
+  import('./sync/Account').catch(() => ({default: LoginFailed})),
 );
+function LoginFailed() {
+  const {t} = useLocale();
+  return (
+    <button onClick={() => location.reload()}>
+      {t('Login did not load. Try again')}
+    </button>
+  );
+}
 const Equipment = lazy(() => import('./equipment/Equipment'));
 function load(): {raw?: string | null; data: Workspace; blocked?: boolean} {
   try {
