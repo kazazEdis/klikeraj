@@ -64,9 +64,22 @@ export function offline(): Plugin {
       const home = readFileSync(join(dir, 'index.html'), 'utf8');
       writeFileSync(join(dir, 'hr/index.html'), localize(home));
 
+      const croatian = Object.values(bundle).find(
+        (file) =>
+          file.type === 'chunk' &&
+          file.moduleIds.some((id) => id.endsWith('/src/hr.json')),
+      );
+      if (!croatian) throw new Error('Missing Croatian text');
       for (const path of [...pages, '/hr/']) {
         const file = join(dir, path, 'index.html');
-        writeFileSync(file, metadata(path, readFileSync(file, 'utf8')));
+        let html = metadata(path, readFileSync(file, 'utf8'));
+        // Croatian app pages need this chunk before their first render.
+        if (path.startsWith('/hr/') && html.includes('id="root"'))
+          html = html.replace(
+            '</head>',
+            `<link rel="modulepreload" crossorigin href="/${croatian.fileName}">\n</head>`,
+          );
+        writeFileSync(file, html);
       }
       const paths = [
         ...pages,

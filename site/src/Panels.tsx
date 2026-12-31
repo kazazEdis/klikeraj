@@ -47,6 +47,7 @@ export function Editor({
     }
     return c;
   });
+  const [opened] = useState(item?.value);
   const [target, to] = useState(b.id);
   const [error, fail] = useState('');
   const only = panel === 'Set value';
@@ -89,12 +90,20 @@ export function Editor({
         if (item) {
           const i = a.items.findIndex((y) => y.id === item.id);
           const old = a.items[i];
+          if (!old) return false;
+          // Another tab may have counted while this form was open. Keep that
+          // progress unless the value itself was edited here.
+          if (x.value === opened)
+            updated.value = Math.min(x.max, Math.max(x.min, old.value));
+          updated.sets = old.sets;
+          updated.until = old.until;
+          updated.days = old.days;
           if (
-            old.value !== x.value ||
+            old.value !== updated.value ||
             (b.mode === 'Habit' && old.goal !== updated.goal)
           ) {
             old.goal = updated.goal;
-            record(d, old, x.value, 'Edited');
+            record(d, old, updated.value, 'Edited');
             if (b.mode === 'Habit') {
               updated.days = old.days;
             }

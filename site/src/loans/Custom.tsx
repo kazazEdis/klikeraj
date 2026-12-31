@@ -2,7 +2,10 @@ import {useEffect, useState} from 'react';
 import {get, update} from 'idb-keyval';
 import {useLocale} from '../locale';
 import {TableExport} from '../TableExport';
+import {download, localDay} from '../model';
+import {keepStorage} from '../persist';
 import type {Ledger} from './ledger';
+import {bookKey, pack} from './backup';
 
 import {
   types,
@@ -37,7 +40,7 @@ export default function Custom({
   back: () => void;
 }) {
   const {t} = useLocale();
-  const key = 'custom-ledger-' + ledger.id;
+  const key = bookKey(ledger.id);
   const [book, set] = useState<Book>();
   const [fields, design] = useState<Field[]>();
   const [entry, edit] = useState<Entry>();
@@ -47,6 +50,7 @@ export default function Custom({
   const [target, select] = useState('');
   const [filter, filterBy] = useState('');
   const [measure, sumBy] = useState('');
+  const salt = book?.salt ?? key;
   const stages = book?.stages ?? [];
   const selected = stages.find((x) => x.id === target);
   const [archiving, archive] = useState('');
@@ -74,6 +78,7 @@ export default function Custom({
         return saved;
       });
       set(saved);
+      keepStorage();
       archive('');
       edit(undefined);
       design(undefined);
@@ -105,7 +110,7 @@ export default function Custom({
       <h1>{ledger.name}</h1>
       <p>
         {t(
-          'Saved only in this browser. Export your entries before clearing browser data.',
+          'Saved only in this browser. Download a full backup before clearing browser data.',
         )}
       </p>
       {error && <p role="alert">{t(error)}</p>}
@@ -121,7 +126,7 @@ export default function Custom({
             }
             const data = new FormData(e.currentTarget);
             const guard = data.has('password')
-              ? await passcode(String(data.get('password')), key)
+              ? await passcode(String(data.get('password')), salt)
               : undefined;
             if (book.guard && book.guard !== guard) {
               fail('Incorrect manager password.');
@@ -275,7 +280,7 @@ export default function Custom({
               }
               const authorized =
                 !!book.guard &&
-                (await passcode(String(data.get('password')), key)) ===
+                (await passcode(String(data.get('password')), salt)) ===
                   book.guard;
               if (selected?.restricted && !authorized) {
                 fail('Incorrect manager password.');
@@ -418,7 +423,26 @@ export default function Custom({
               >
                 {t('Edit fields')}
               </button>
+              <button
+                onClick={() =>
+                  download(
+                    'ledger-' +
+                      ledger.name.replace(/[^\p{L}\p{N}]+/gu, '-') +
+                      '-' +
+                      localDay() +
+                      '.json',
+                    pack(ledger, book),
+                  )
+                }
+              >
+                {t('Download full backup')}
+              </button>
             </div>
+            <small>
+              {t(
+                'A full backup keeps fields, steps, history and photos in readable form. Store it privately. Restore it from the ledger list.',
+              )}
+            </small>
             {!!book.entries.length && (
               <>
                 <History book={book} />
@@ -563,7 +587,7 @@ export default function Custom({
                             !!book.guard &&
                             (await passcode(
                               String(data.get('password')),
-                              key,
+                              salt,
                             )) === book.guard;
                           if (book.guard && !authorized) {
                             fail('Incorrect manager password.');

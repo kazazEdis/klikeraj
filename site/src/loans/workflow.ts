@@ -61,6 +61,8 @@ export type Book = {
   history?: Entry[];
   stages?: Stage[];
   guard?: string;
+  // Restored ledgers get a new ID but keep the salt of their password.
+  salt?: string;
 };
 export function field(name = '', kind: Kind = 'Text', required = false): Field {
   return {id: crypto.randomUUID(), name, kind, required, options: ''};

@@ -2,7 +2,14 @@ import {templates, type Template} from './workflow';
 import Custom from './Custom';
 import {useEffect, useState} from 'react';
 import {useLocale} from '../locale';
-import {addLedger, listLedgers, currencies, type Ledger} from './ledger';
+import {
+  addLedger,
+  listLedgers,
+  restoreLedger,
+  currencies,
+  type Ledger,
+} from './ledger';
+import {unpack} from './backup';
 import {
   inventories,
   inventoryId,
@@ -20,6 +27,7 @@ export default function Ledgers() {
   const [creating, create] = useState(false);
   const [failed, fail] = useState(false);
   const [busy, wait] = useState(false);
+  const [invalid, reject] = useState(false);
   const tracker = (lang === 'hr' ? '/hr/' : '/') + 'ledgers/?type=inventory';
   const items = [{id: '', name: t('Main inventory')}, ...inventories()];
   useEffect(() => {
@@ -27,8 +35,28 @@ export default function Ledgers() {
       .then(set)
       .catch(() => fail(true));
   }, []);
+  async function restore(input: HTMLInputElement) {
+    const file = input.files?.[0];
+    if (!file) return;
+    wait(true);
+    reject(false);
+    fail(false);
+    try {
+      const ledger = await restoreLedger(
+        unpack(await file.text()),
+        items.map((x) => x.name),
+      );
+      set(await listLedgers());
+      open(ledger);
+    } catch {
+      reject(true);
+    } finally {
+      input.value = '';
+      wait(false);
+    }
+  }
   if (active?.custom)
-    return <Custom ledger={active} back={() => open(undefined)} />;
+    return <Custom key={active.id} ledger={active} back={() => open(undefined)} />;
   if (active)
     return (
       <Loans key={active.id} ledger={active} back={() => open(undefined)} />
@@ -173,6 +201,25 @@ export default function Ledgers() {
           </button>
         ))}
       </div>
+      <label className="field-box">
+        {t('Restore a ledger backup')}
+        <input
+          type="file"
+          accept=".json,application/json"
+          disabled={busy}
+          onChange={(e) => void restore(e.currentTarget)}
+        />
+        <small>
+          {t('Adds a separate ledger. Existing ledgers stay unchanged.')}
+        </small>
+      </label>
+      {invalid && (
+        <p role="alert">
+          {t(
+            'Could not restore. Choose a full ledger backup and check browser storage. Inventory and counter backups open from their own screens.',
+          )}
+        </p>
+      )}
       <small>
         {t(
           'Received a loan file? Open or create a ledger of the same type and currency, then choose Open record.',

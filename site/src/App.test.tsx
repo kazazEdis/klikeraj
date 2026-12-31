@@ -1,8 +1,10 @@
-import {beforeEach, expect, test} from 'vitest';
-import {Languages} from './locale';
+import {beforeAll, beforeEach, expect, test} from 'vitest';
+import {Languages, loadLanguage} from './locale';
 import {fireEvent, render, screen} from '@testing-library/react';
 import App from './App';
-import {key, validate} from './model';
+import {active, key, validate, type Workspace} from './model';
+
+beforeAll(() => loadLanguage('hr'));
 
 beforeEach(() => {
   localStorage.clear();
@@ -79,4 +81,64 @@ test('finish a set, undo and resume the selected exercise', () => {
     validate(JSON.parse(localStorage.getItem(key) ?? 'null')).boards[1].items[1]
       .value,
   ).toBe(1);
+});
+
+const stored = () => validate(JSON.parse(localStorage.getItem(key) ?? ''));
+// Save as another tab would, with or without the event reaching this one.
+function otherTab(change: (data: Workspace) => void, event = true) {
+  const data = stored();
+  change(data);
+  localStorage.setItem(key, JSON.stringify(data));
+  if (event) fireEvent(window, new StorageEvent('storage', {key}));
+}
+const valueOf = (name: string) =>
+  screen.getByLabelText('Set value for ' + name).textContent;
+
+test('counts from two tabs add up', () => {
+  render(<App />);
+  click('Increase Tasks');
+  otherTab((d) => (active(d).items[0].value = 5));
+  expect(valueOf('Tasks')).toBe('5');
+  click('Increase Tasks');
+  // A frozen tab can miss the event and must catch up before saving.
+  otherTab((d) => (active(d).items[0].value += 10), false);
+  click('Increase Tasks');
+  expect(valueOf('Tasks')).toBe('17');
+  expect(active(stored()).items[0].value).toBe(17);
+  expect(screen.queryByRole('alert')).toBeNull();
+});
+test('undo never discards work from another tab', () => {
+  render(<App />);
+  click('Increase Tasks');
+  otherTab((d) => (active(d).items[1].value = 3), false);
+  fireEvent.keyDown(document.body, {key: 'z', ctrlKey: true});
+  expect(active(stored()).items.map((c) => c.value)).toEqual([1, 3, 0]);
+});
+test('each tab stays on its own board', () => {
+  render(<App />);
+  click('Increase Tasks');
+  otherTab((d) => {
+    d.boards.push({id: 'b2', name: 'Second', items: [], archived: false});
+    d.active = 'b2';
+  });
+  expect(valueOf('Tasks')).toBe('1');
+});
+test('renaming keeps a count made in another tab', () => {
+  render(<App />);
+  click('Increase Tasks');
+  click('Tasks');
+  otherTab((d) => (active(d).items[0].value = 8));
+  fireEvent.change(screen.getByLabelText('Counter name'), {
+    target: {value: 'Jobs'},
+  });
+  click('Save changes');
+  expect(active(stored()).items[0]).toMatchObject({name: 'Jobs', value: 8});
+});
+test('closes the form of a counter deleted in another tab', () => {
+  render(<App />);
+  click('Increase Tasks');
+  click('Tasks');
+  otherTab((d) => active(d).items.shift());
+  expect(screen.queryByLabelText('Counter name')).toBeNull();
+  expect(active(stored()).items).toHaveLength(2);
 });

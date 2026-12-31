@@ -632,7 +632,6 @@
   "Save entry": "Spremi unos",
   "Save fields": "Spremi polja",
   "Saved on this device. Share the latest record privately with your friend.": "Spremljeno na ovom uređaju. Privatno podijeli najnoviji zapis s prijateljem.",
-  "Saved only in this browser. Export your entries before clearing browser data.": "Sprema se samo u ovaj preglednik. Izvezi unose prije brisanja podataka preglednika.",
   "Scan or enter tags. This count does not change loans. Export before closing.": "Skeniraj ili upiši oznake. Popis ne mijenja posudbe. Izvezi prije zatvaranja.",
   "Search": "Pretraži",
   "Select kit": "Odaberi komplet",
@@ -679,7 +678,6 @@
   "Carpool": "Zajedničke vožnje",
   "Check the selected photo.": "Provjeri odabranu fotografiju.",
   "Check the status and required evidence.": "Provjeri status i obvezne priloge.",
-  "Choose a JPEG, PNG or WebP under 3 MB.": "Odaberi JPEG, PNG ili WebP manji od 3 MB.",
   "Completed": "Završeno",
   "Confirmation": "Potvrda",
   "Confirmed": "Potvrđeno",
@@ -705,5 +703,15 @@
   "Total": "Ukupno",
   "Transferred": "Predano",
   "Use unique status names and connect every step to the first status.": "Svaki status mora imati jedinstven naziv i biti dostupan iz prvog statusa.",
-  "Workflow": "Tijek rada"
+  "Workflow": "Tijek rada",
+  "Saved only in this browser. Download a full backup before clearing browser data.": "Spremljeno samo u ovom pregledniku. Preuzmi punu sigurnosnu kopiju prije brisanja podataka preglednika.",
+  "Choose a JPEG, PNG or WebP photo.": "Odaberi JPEG, PNG ili WebP fotografiju.",
+  "This screen could not open. Saved records were not deleted. Reload to try again.": "Ovaj se zaslon nije mogao otvoriti. Spremljeni zapisi nisu obrisani. Učitaj stranicu ponovno.",
+  "No location": "Bez lokacije",
+  "Reload": "Učitaj ponovno",
+  "Download full backup": "Preuzmi punu sigurnosnu kopiju",
+  "A full backup keeps fields, steps, history and photos in readable form. Store it privately. Restore it from the ledger list.": "Puna kopija čuva polja, korake, povijest i fotografije u čitljivom obliku. Čuvaj je na sigurnom. Vrati je s popisa evidencija.",
+  "Restore a ledger backup": "Vrati sigurnosnu kopiju evidencije",
+  "Adds a separate ledger. Existing ledgers stay unchanged.": "Dodaje zasebnu evidenciju. Postojeće evidencije ostaju nepromijenjene.",
+  "Could not restore. Choose a full ledger backup and check browser storage. Inventory and counter backups open from their own screens.": "Vraćanje nije uspjelo. Odaberi punu kopiju evidencije i provjeri pohranu preglednika. Kopije inventara i brojača vraćaju se na njihovim zaslonima."
 }

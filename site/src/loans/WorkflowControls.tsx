@@ -1,6 +1,7 @@
 import {useState} from 'react';
 import {useLocale} from '../locale';
 import {TableExport} from '../TableExport';
+import {compress} from '../photo';
 import {stage, type Stage, type Book, type Entry} from './workflow';
 export function Designer({
   stages,
@@ -166,36 +167,20 @@ export function Photo({
         onChange={(e) => {
           const file = e.target.files?.[0];
           if (!file) return;
-          const reader = new FileReader();
-          const invalid = () => {
+          if (!/^image\/(jpeg|png|webp)$/.test(file.type)) {
             fail(true);
-            wait(false);
-          };
-          if (
-            file.size > 3000000 ||
-            !/^image\/(jpeg|png|webp)$/.test(file.type)
-          ) {
-            invalid();
             return;
           }
           wait(true);
           fail(false);
-          reader.onerror = invalid;
-          reader.onload = () => {
-            const image = new Image();
-            image.onload = () => {
-              set(image.src);
-              wait(false);
-            };
-            image.onerror = invalid;
-            image.src = String(reader.result);
-          };
-          reader.readAsDataURL(file);
+          compress(file)
+            .then(set, () => fail(true))
+            .finally(() => wait(false));
         }}
       />
       {error && (
         <small role="alert">
-          {t('Choose a JPEG, PNG or WebP under 3 MB.')}
+          {t('Choose a JPEG, PNG or WebP photo.')}
         </small>
       )}
       {(pending || error) && (

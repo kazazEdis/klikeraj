@@ -2,6 +2,7 @@ import {useEffect, useState} from 'react';
 import {useLocale} from '../locale';
 import {localDay, download} from '../model';
 import {TableExport} from '../TableExport';
+import {keepStorage} from '../persist';
 import {
   choices,
   device,
@@ -101,6 +102,7 @@ export default function Loans({
   async function save(r: Receipt) {
     const updated = await record(r, me!.publicKey, ledger);
     setBook(updated);
+    keepStorage();
     go('ledger');
     select(r.id);
     tell(

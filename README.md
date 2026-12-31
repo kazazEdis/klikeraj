@@ -20,6 +20,8 @@ Run `npm run verify` from the repository root. After editing [memory notes](MEMO
 
 Use Node 22.23.4 from `.node-version` with npm 10.9.9. Run `npm ci` with a writable npm cache, then `npm start`. Vite runs on port 3000. Use `npm test` for Vitest, `npm run typecheck` for strict TypeScript 7 checks of the React app, tests, service worker and Vite configuration, and `npm run preview` to serve the production build.
 
+GitHub Actions runs `npm run verify` on every pull request and on pushes to `main`. Cloudflare Pages builds separately and does not wait for that result.
+
 ## Static hosting
 
 Run `npm run build` and serve the entire `build/` directory from the domain root over HTTPS. The build generates the offline worker after Vite emits its hashed assets. Test it with `python3 -m http.server 4141 --directory build --bind 127.0.0.1` and a fresh browser profile. Open the home page, increment a counter, wait for the worker to activate, switch the browser offline and reload. Close all existing app tabs to activate a waiting update. The worker caches both language entry points, the self-hosted Inter fonts and all 14 static guides.
@@ -38,7 +40,7 @@ For English and Croatian text use the locale context and `site/src/hr.json`. New
 
 ## Data
 
-For counter boards, browser localStorage holds one versioned workspace, including the latest 1,000 changes across boards. Undo retains up to 30 edits in memory for the current tab. Avoid concurrent edits across tabs. Scheduled resets use local midnight (Monday for weekly) and are applied when the app is open or next resumes. History statistics count additions only.
+For counter boards, browser localStorage holds one versioned workspace, including the latest 1,000 changes across boards. Undo retains up to 30 edits in memory for the current tab. Open tabs pick up each other's saved changes, and each tab stays on its own board. A change from another tab clears the undo steps. Scheduled resets use local midnight (Monday for weekly) and are applied when the app is open or next resumes. History statistics count additions only.
 
 Use Export to download all boards as JSON before switching devices or clearing browser data. Import adds separate boards or replaces all data with confirmation. CSV, PNG and print capture the current board. Snapshot links include readable data in the URL fragment. Anyone with the link can see that snapshot. Snapshot links do not sync or expire.
 
@@ -58,7 +60,7 @@ The production build generates a linked `index.md` for every sitemap page using 
 
 ## Ledgers
 
-Open `/ledgers/` or `/hr/ledgers/`. Custom ledgers store a user-defined schema and entries locally in IndexedDB. Carpool is an editable example. Stable field IDs preserve entries through renaming and reordering. Changes from a stale tab are rejected. Spreadsheet copy and CSV include only filtered entries. These exports do not restore the schema.
+Open `/ledgers/` or `/hr/ledgers/`. Custom ledgers store a user-defined schema and entries locally in IndexedDB. Carpool is an editable example. Stable field IDs preserve entries through renaming and reordering. Changes from a stale tab are rejected. Spreadsheet copy and CSV include only filtered entries. These exports do not restore the schema. Use **Download full backup** in the ledger for that.
 
 Items open the inventory tracker with optional Google sync. Columns X–Z hold category, registration photo link and asset details. Back up older sheets before editing. Currency and other loan ledgers exchange signed files manually between two browser profiles. Compare device codes with the other party independently. Signatures show key continuity only. There is no payment processing, automatic message delivery or central conflict resolution. Clearing site data removes the local signing key.
 
@@ -66,4 +68,4 @@ Items open the inventory tracker with optional Google sync. Columns X–Z hold c
 
 Choose Inventory & logistics, Lending & borrowing, Money, Shared resources, Carpool or Custom. Review the initial fields and steps, then save. Edit fields also configures the workflow. The first status is the start. Allowed next steps may branch or loop. Required evidence and local manager approval apply on each save at that status. The manager password is a convenience for shared devices. Browser storage access bypasses it. Use the dedicated Inventory tracker for Drive permissions and team sync, or Currency and Other loans for signed bilateral exchanges.
 
-Local entries keep previous versions with UTC validity intervals. Older records have an unknown start until edited. Archiving retains history. CSV exports omit image contents and do not restore the ledger. Photos remain in local storage and count toward the browser quota. Export before clearing site data.
+Local entries keep previous versions with UTC validity intervals. Older records have an unknown start until edited. Archiving retains history. CSV exports omit image contents and do not restore the ledger. **Download full backup** saves one readable JSON file with fields, steps, entries, history, photos and the salted manager password hash. **Restore a ledger backup** on the ledger list adds it as a separate ledger. Signed exchanges have no such backup, because their signing key cannot leave the browser profile. New photos are stored as JPEG with a maximum edge of 1600 pixels and count toward the browser quota. Back up before clearing site data.

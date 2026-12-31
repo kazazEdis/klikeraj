@@ -19,6 +19,7 @@ import {
 } from './model';
 import {Editor, Boards, History, Files, Settings} from './Panels';
 import './App.css';
+import Boundary from './Boundary';
 import {useLocale, LanguageSelect} from './locale';
 import {
   Dial,
@@ -254,6 +255,7 @@ export default function App() {
   const [data, set] = useState(start.data);
   const current = useRef(data);
   const raw = useRef(start.raw);
+  const unsaved = useRef(false);
   const [warning, warn] = useState(
     start.blocked
       ? 'Storage unavailable or unreadable. Changes are temporary. Export a backup.'
@@ -271,6 +273,11 @@ export default function App() {
   const b = active(data);
   const item = b.items.find((x) => x.id === id);
   const mode = b.mode || 'Classic';
+  // Another tab may delete or move the counter behind an open panel.
+  const orphaned = !!panel && !!id && !item;
+  useEffect(() => {
+    if (orphaned) show('');
+  }, [orphaned]);
   const ownerSession = useOwnerSession();
   useEffect(() => {
     if (!location.hash) show('');
@@ -292,9 +299,31 @@ export default function App() {
     clearTimeout(timeout.current);
     timeout.current = window.setTimeout(() => say(''), 5200);
   }
+  // Take over a newer saved workspace unless this tab holds unsaved work. Keep
+  // this tab on its own board so two boards can stay open side by side.
+  function adopt() {
+    if (start.blocked || unsaved.current) return;
+    try {
+      const latest = localStorage.getItem(key);
+      if (latest === null || latest === raw.current) return;
+      const next = validate(JSON.parse(latest));
+      const own = current.current.active;
+      if (next.boards.some((x) => x.id === own && !x.archived))
+        next.active = own;
+      raw.current = latest;
+      current.current = next;
+      // An undo step from before the change would discard the other tab's work.
+      stack.current = [];
+      set(next);
+      say('');
+    } catch {
+      // Unreadable data stays untouched. The next save warns about it.
+    }
+  }
   function save(next: Workspace) {
     current.current = next;
     set(next);
+    unsaved.current = true;
     if (start.blocked) {
       return;
     }
@@ -308,12 +337,14 @@ export default function App() {
       const json = JSON.stringify(next);
       localStorage.setItem(key, json);
       raw.current = json;
+      unsaved.current = false;
       warn('');
     } catch {
       warn('Unable to save on this device. Export a backup before leaving.');
     }
   }
   function edit(fn: Parameters<Edit>[0], message = '', remember = true) {
+    adopt();
     const old = current.current;
     const next: Workspace = structuredClone(old);
     if (fn(active(next), next) === false) {
@@ -328,6 +359,7 @@ export default function App() {
     }
   }
   function undo() {
+    adopt();
     const prior = stack.current.shift();
     if (prior) {
       save({
@@ -402,9 +434,14 @@ export default function App() {
     tick();
     const interval = setInterval(tick, 30000);
     document.addEventListener('visibilitychange', tick);
+    const sync = (e: StorageEvent) => {
+      if (e.key === key) adopt();
+    };
+    window.addEventListener('storage', sync);
     return () => {
       clearInterval(interval);
       document.removeEventListener('visibilitychange', tick);
+      window.removeEventListener('storage', sync);
     };
     // Uses refs so timers always operate on the latest board.
   }, []);
@@ -571,13 +608,17 @@ export default function App() {
           </nav>
         )}
         {loans ? (
-          <Suspense fallback={<p>{t('Loading…')}</p>}>
-            <Loans />
-          </Suspense>
+          <Boundary key="ledgers">
+            <Suspense fallback={<p>{t('Loading…')}</p>}>
+              <Loans />
+            </Suspense>
+          </Boundary>
         ) : equipment ? (
-          <Suspense fallback={<p>{t('Loading…')}</p>}>
-            <Equipment {...ownerSession} />
-          </Suspense>
+          <Boundary key="inventory">
+            <Suspense fallback={<p>{t('Loading…')}</p>}>
+              <Equipment {...ownerSession} />
+            </Suspense>
+          </Boundary>
         ) : (
           <>
             {warning && <p role="alert">{t(warning)}</p>}
@@ -746,7 +787,11 @@ export default function App() {
               <button
                 onClick={() => {
                   edit(
-                    (a) => a.items.splice(index + 1, 0, {...item, id: uid()}),
+                    (a) => {
+                      const i = a.items.findIndex((x) => x.id === item.id);
+                      if (i < 0) return false;
+                      a.items.splice(i + 1, 0, {...a.items[i], id: uid()});
+                    },
                     t('Counter duplicated'),
                   );
                   close();
@@ -769,7 +814,11 @@ export default function App() {
               <button
                 className="danger"
                 onClick={() => {
-                  edit((a) => a.items.splice(index, 1), t('Counter deleted'));
+                  edit((a) => {
+                    const i = a.items.findIndex((x) => x.id === item.id);
+                    if (i < 0) return false;
+                    a.items.splice(i, 1);
+                  }, t('Counter deleted'));
                   close();
                 }}
               >

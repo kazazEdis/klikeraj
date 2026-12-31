@@ -1,5 +1,7 @@
 import type {Template} from './workflow';
-import {get, update} from 'idb-keyval';
+import type {Book} from './workflow';
+import {bookKey} from './backup';
+import {del, get, set, update} from 'idb-keyval';
 
 // Transport is user-controlled. Each event signs the complete preceding
 // history and the original terms. A device key proves continuity, not identity.
@@ -52,6 +54,35 @@ export async function addLedger(
       throw Error();
     return [...old, ledger];
   });
+  return ledger;
+}
+// Restoring always creates another ledger, so it never replaces records.
+export async function restoreLedger(
+  saved: {name: string; template?: Template; book: Book},
+  reserved: string[] = [],
+) {
+  const ledger: Ledger = {
+    template: saved.template,
+    custom: true,
+    name: saved.name,
+    currency: '',
+    id: crypto.randomUUID(),
+  };
+  // Write the records first. A listed ledger must never be missing its book.
+  await set(bookKey(ledger.id), saved.book);
+  try {
+    await update<Ledger[]>(catalogKey, (old = []) => {
+      const taken = new Set(
+        [...reserved, ...old.map((l) => l.name)].map((x) => x.toLowerCase()),
+      );
+      for (let i = 2; taken.has(ledger.name.toLowerCase()); i++)
+        ledger.name = saved.name.slice(0, 60) + ' (' + i + ')';
+      return [...old, ledger];
+    });
+  } catch (error) {
+    await del(bookKey(ledger.id));
+    throw error;
+  }
   return ledger;
 }
 const algorithm = {name: 'ECDSA', namedCurve: 'P-256'};
