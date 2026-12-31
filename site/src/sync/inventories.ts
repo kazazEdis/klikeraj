@@ -164,9 +164,7 @@ export async function syncInventories(drive: Drive) {
       files.length &&
       current &&
       last.revision === local.revision &&
-      last.link === link &&
-      // Older versions did not record the first place.
-      !(link && !last.placed)
+      last.link === link
     )
       continue;
     // An untouched inventory needs no file.
@@ -193,7 +191,7 @@ export async function syncInventories(drive: Drive) {
       // Only a change made in this browser moves the inventory.
       if (
         last
-          ? last.link !== link || (!!link && !placed)
+          ? last.link !== link
           : !!link && (!remotes.length || placement.placed === 0)
       ) {
         sheet = link;

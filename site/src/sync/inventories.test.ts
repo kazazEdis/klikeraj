@@ -245,31 +245,6 @@ test('another device learns where an inventory it already had is shared', async 
   }
 });
 
-test('a place that an older version did not record is added once', async () => {
-  await add(phone, '1');
-  await sync(phone);
-  await edit(phone, () => ({link}));
-  await sync(phone);
-  // What an older version left behind, here and in Drive.
-  const [main] = drive.live('inventory');
-  const stored = drive.files.get(main.id)!;
-  const body = JSON.parse(await stored.body.text());
-  const old = JSON.stringify({...body, sheet: '', placed: 0});
-  await drive.put(main.id, stored.name, new Blob([old]));
-  const state = (await readState())!;
-  Object.assign(state.inventories![''], {
-    ...{sheet: '', placed: 0, sums: [drive.files.get(main.id)!.sum]},
-  });
-  store.db.set('|klikeraj-drive-sync-v1', state);
-  await sync(phone);
-  expect((await readState())?.inventories?.['']).toMatchObject({
-    ...{link: link.id, sheet: link.id, placed: 1},
-  });
-  const {uploads} = drive;
-  await sync(phone);
-  expect(drive.uploads).toBe(uploads);
-});
-
 test('damaged files and missing photos never replace the local copy', async () => {
   await add(phone, '1');
   await lend(phone, '1', 'Ana', 'photo1');

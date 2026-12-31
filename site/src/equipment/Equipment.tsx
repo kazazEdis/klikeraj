@@ -440,8 +440,6 @@ function PersonalEquipment({
   // Shared through a file, here or on the owner's other device.
   const moved = movedTo(addressOf(data.link), drive.inventories[inventoryId]);
   const inFile = !!data.link?.place || !!fileAt(moved);
-  // Offers only the new place once the inventory moved on another device.
-  const follow = inFile || (!!data.link && !!moved);
   const last = new Map(data.loans.map((l) => [l.tag, l]));
   return (
     <div className="equipment">
@@ -925,11 +923,11 @@ function PersonalEquipment({
                 <Files {...props} />
               )}
               {panel.title === 'Share' &&
-                (data.link && token && !moved ? (
+                (data.link && token ? (
                   <AccessPanel link={data.link} token={token} run={run} />
                 ) : fileOffered && !data.link && !moved ? (
                   <ShareFile {...props} {...{token, setToken, hint}} />
-                ) : follow ? (
+                ) : inFile ? (
                   <SharedFile
                     {...props}
                     {...{token, setToken, hint, moved}}
@@ -966,7 +964,7 @@ function PersonalEquipment({
                       refresh={() => void refresh()}
                     />
                   )}
-                  {follow && (
+                  {inFile && (
                     <SharedFile
                       {...props}
                       {...{token, setToken, hint, moved}}
@@ -979,7 +977,7 @@ function PersonalEquipment({
                     moved === undefined && (
                       <ShareFile {...props} {...{token, setToken, hint}} />
                     )}
-                  {!follow && (
+                  {!inFile && (
                     <Sheets
                       {...props}
                       token={token}
@@ -987,6 +985,7 @@ function PersonalEquipment({
                       hint={hint}
                       drive={!!drive.account}
                       suggested={suggested}
+                      moved={moved}
                     />
                   )}
                 </>

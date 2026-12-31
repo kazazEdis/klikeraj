@@ -4,6 +4,7 @@ import {expect, test, vi} from 'vitest';
 import type {KnownInventory} from '../sync/inventories';
 import {movedTo} from './DrivePanels';
 import {empty, type State} from './register';
+import {Sheets} from './Transfers';
 import {settled, SharedFile} from './SharedFile';
 
 const link = {
@@ -59,6 +60,30 @@ test('a move first checks what the other devices did', async () => {
   await expect(settled({...data, revision: 'old'})).rejects.toThrow('Newer');
   stored.fail = true;
   await expect(settled(data)).rejects.toThrow('Not synced');
+});
+test('a sheet that moved to another sheet keeps every choice', async () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  const host = document.createElement('div');
+  const root = createRoot(host);
+  const moved = 'sheet-00000002';
+  await act(async () =>
+    root.render(
+      <Sheets
+        data={{...empty, link: {...link, id: 'sheet-00000001'}}}
+        {...{moved, suggested: moved, token: 'owner', drive: true}}
+        run={() => {}}
+        commit={async () => {}}
+        setToken={() => {}}
+        hint={() => ({resume: true, account: undefined})}
+      />,
+    ),
+  );
+  expect(host.querySelector<HTMLInputElement>('form input')!.value).toContain(
+    moved,
+  );
+  expect(host.querySelector('a')!.href).toContain('sheet-00000001');
+  expect(host.textContent).toContain('Update linked sheet');
+  await act(async () => root.unmount());
 });
 test('a device only follows a move made on another one', async () => {
   const here = 'file:' + link.id;

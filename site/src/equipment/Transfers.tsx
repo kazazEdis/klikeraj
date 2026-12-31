@@ -157,6 +157,7 @@ export function Sheets({
   hint,
   drive,
   suggested = '',
+  moved,
 }: Actions & {
   token: string;
   setToken: (token: string) => void;
@@ -164,6 +165,8 @@ export function Sheets({
   // The inventory can live in the user's Drive folder instead.
   drive: boolean;
   suggested?: string;
+  // The sheet that another device uses instead by now.
+  moved?: string;
 }) {
   const {t, lang} = useLocale();
   const [status, setStatus] = useState<'loading' | 'ready' | 'failed'>(
@@ -185,10 +188,10 @@ export function Sheets({
     };
   }, [token, status]);
   const target = data.link?.id || (fileAt(suggested) ? '' : suggested);
-  const url = target
-    ? 'https://docs.google.com/spreadsheets/d/' + target + '/edit'
-    : '';
-  const [source, setSource] = useState(url);
+  const at = (id: string) =>
+    id && 'https://docs.google.com/spreadsheets/d/' + id + '/edit';
+  const url = at(target);
+  const [source, setSource] = useState(at(moved || target));
   async function pick(id = '') {
     const dialog = document.querySelector<HTMLDialogElement>('dialog[open]');
     // A native modal makes the Google Picker iframe outside the dialog inert.
@@ -201,7 +204,7 @@ export function Sheets({
   }
   async function connect(browse = false) {
     const id = sheetId(browse ? await pick() : source);
-    setSource('https://docs.google.com/spreadsheets/d/' + id + '/edit');
+    setSource(at(id));
     let destination;
     try {
       destination = await inspectWorkbook(token, id);
