@@ -32,7 +32,7 @@ export function inventories() {
     return [];
   }
 }
-export function switchInventory(id: string, target = location.pathname) {
+export function switchInventory(id: string, target = location.pathname + location.search) {
   sessionStorage.setItem(selection, id);
   if (id !== 'demo') localStorage.setItem(selection, id);
   location.replace(target);

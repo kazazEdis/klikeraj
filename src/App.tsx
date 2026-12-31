@@ -561,13 +561,6 @@ export default function App() {
             ) : (
               <b aria-current="page">{t('Counters')}</b>
             )}
-            <a
-              href={
-                lang === 'hr' ? '/hr/inventory-tracker/' : '/inventory-tracker/'
-              }
-            >
-              {t('Inventory tracker')}
-            </a>
             {loans ? (
               <b aria-current="page">{t('Ledgers')}</b>
             ) : (
@@ -575,16 +568,6 @@ export default function App() {
                 {t('Ledgers')}
               </a>
             )}
-            <button
-              onClick={() =>
-                navigate(
-                  (lang === 'hr' ? '/hr/' : '/') +
-                    'inventory-tracker/?view=analytics',
-                )
-              }
-            >
-              {t('Analytics')}
-            </button>
           </nav>
         )}
         {loans ? (
@@ -623,11 +606,11 @@ export default function App() {
                   value={mode}
                   onChange={(e) => {
                     const target = e.target.value;
-                    if (target === 'Equipment') {
+                    if (target === 'Ledgers') {
                       navigate(
                         lang === 'hr'
-                          ? '/hr/inventory-tracker/'
-                          : '/inventory-tracker/',
+                          ? '/hr/ledgers/'
+                          : '/ledgers/',
                       );
                       return;
                     }
@@ -647,7 +630,7 @@ export default function App() {
                       {t(m)}
                     </option>
                   ))}
-                  <option value="Equipment">{t('Inventory tracker')}</option>
+                  <option value="Ledgers">{t('Ledgers')}</option>
                 </select>
                 <button
                   className="primary"
@@ -719,15 +702,6 @@ export default function App() {
         >
           {lang === 'hr' ? 'Vodiči' : 'Guides'}
         </a>
-        {!equipment && (
-          <a
-            href={
-              lang === 'hr' ? '/hr/inventory-tracker/' : '/inventory-tracker/'
-            }
-          >
-            {t('Inventory tracker')}
-          </a>
-        )}
         <a href={lang === 'hr' ? '/hr/privacy/' : '/privacy/'}>
           {lang === 'hr' ? 'Privatnost' : 'Privacy'}
         </a>

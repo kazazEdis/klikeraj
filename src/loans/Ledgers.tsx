@@ -19,7 +19,7 @@ export default function Ledgers() {
   const [creating, create] = useState(false);
   const [failed, fail] = useState(false);
   const [busy, wait] = useState(false);
-  const tracker = (lang === 'hr' ? '/hr/' : '/') + 'inventory-tracker/';
+  const tracker = (lang === 'hr' ? '/hr/' : '/') + 'ledgers/?type=inventory';
   const items = [{id: '', name: t('Main inventory')}, ...inventories()];
   useEffect(() => {
     listLedgers()
@@ -63,7 +63,7 @@ export default function Ledgers() {
                 )
               )
                 throw Error();
-              if (type === 'Items') {
+              if (type === 'Inventory tracker') {
                 newInventory(name, tracker);
                 return;
               }
@@ -94,7 +94,7 @@ export default function Ledgers() {
           <label>
             {t('Ledger type')}
             <select value={type} onChange={(e) => choose(e.target.value)}>
-              {['Custom', 'Items', 'Currency', 'Other loans'].map((x) => (
+              {['Custom', 'Inventory tracker', 'Currency', 'Other loans'].map((x) => (
                 <option key={x} value={x}>
                   {t(x)}
                 </option>
@@ -115,7 +115,7 @@ export default function Ledgers() {
             {t(
               type === 'Custom'
                 ? 'Define your own fields or start from an example. Saved in this browser only.'
-                : type === 'Items'
+                : type === 'Inventory tracker'
                   ? 'Track tagged items, photos and returns. Switching inventories ends your Google session.'
                   : 'Request and confirm with a friend using signed files. Each person keeps a local copy.',
             )}
@@ -144,7 +144,7 @@ export default function Ledgers() {
             }}
           >
             <b>{x.name}</b>
-            <small>{t('Items')} →</small>
+            <small>{t('Inventory tracker')} →</small>
           </button>
         ))}
         {ledgers.map((x) => (

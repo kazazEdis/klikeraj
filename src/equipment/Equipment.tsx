@@ -108,7 +108,9 @@ function PersonalEquipment({
         set(value);
         if (new URLSearchParams(location.search).get('view') === 'analytics') {
           show({title: 'Analytics'});
-          history.replaceState(null, '', location.pathname);
+          const url = new URL(location.href);
+          url.searchParams.delete('view');
+          history.replaceState(null, '', url);
         }
         if (location.hash.startsWith('#tag=')) {
           try {
@@ -357,12 +359,10 @@ function PersonalEquipment({
     <div className="equipment">
       <div className="eq-heading">
         <div>
-          <a href={lang === 'hr' ? '/hr/' : '/'}>← {t('Counters')}</a>
-          {' · '}
           <a href={lang === 'hr' ? '/hr/ledgers/' : '/ledgers/'}>
-            {t('Ledgers')}
+            ← {t('Ledgers')}
           </a>
-          <h1>{t('Inventory tracker')}</h1>
+          <h1>{registerName}</h1>
           {!data.link && !demo && (
             <small role="status">{t('Saved on this device')}</small>
           )}

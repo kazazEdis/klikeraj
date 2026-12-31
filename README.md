@@ -32,7 +32,7 @@ Use Export to download all boards as JSON before switching devices or clearing b
 
 The canonical routes are `/inventory-tracker/` and `/hr/inventory-tracker/`. Cloudflare Pages uses `public/_redirects` to permanently redirect old equipment links. Keep the legacy QR prefix in the scanner for printed labels.
 
-Open **Inventory tracker** from the mode selector or visit `/inventory-tracker/`. Each named inventory has an independent IndexedDB register. Counter exports and read-only snapshots exclude the register.
+Open **Ledgers** and select an existing inventory or choose **New ledger → Inventory tracker**. Legacy links to `/inventory-tracker/` still work. Each named inventory has an independent IndexedDB register. Counter exports and read-only snapshots exclude the register.
 
 A tag identifies an individual item. Several items can share one model. Single entry, list review and CSV imports reuse the first registered spelling for names that differ only by case, Unicode composition or spacing. For similar names, select a suggestion or confirm **Keep as a separate model**. Selecting a suggestion in a batch updates every copy of that spelling in the batch. Existing records and historical versions stay unchanged.
 

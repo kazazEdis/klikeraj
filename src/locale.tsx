@@ -55,9 +55,11 @@ export function Languages({children}: {children: React.ReactNode}) {
       'link[rel="canonical"]',
     );
     const url = new URL(window.location.href);
+    const legacy = equipment && url.pathname.endsWith('/inventory-tracker/');
+    if (equipment && !legacy) url.searchParams.set('type', 'inventory');
     url.pathname =
       (lang === 'hr' ? '/hr/' : '/') +
-      (equipment ? 'inventory-tracker/' : loans ? 'ledgers/' : '');
+      (legacy ? 'inventory-tracker/' : loans || equipment ? 'ledgers/' : '');
     if (url.hash === '#equipment') url.hash = '';
     if (canonical) canonical.href = 'https://klikeraj.com' + url.pathname;
     document.title = loans

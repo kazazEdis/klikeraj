@@ -394,10 +394,10 @@ export function Summary({b, edit}: {b: Board; edit: Edit}) {
         </strong>
         <a
           href={
-            lang === 'hr' ? '/hr/inventory-tracker/' : '/inventory-tracker/'
+            lang === 'hr' ? '/hr/ledgers/' : '/ledgers/'
           }
         >
-          {t('Inventory tracker')} ↗
+          {t('Ledgers')} ↗
         </a>
       </div>
     );
