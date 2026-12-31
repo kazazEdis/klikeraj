@@ -854,5 +854,6 @@
   "The coworker can open the shared files": "Suradnik može otvoriti dijeljene datoteke",
   "The coworker can open the owner’s photo": "Suradnik može otvoriti fotografiju vlasnika",
   "The coworker can save a handoff with a photo": "Suradnik može spremiti primopredaju s fotografijom",
-  "Two accounts at once: nothing gets lost, and one item has one holder": "Dva računa odjednom: ništa se ne gubi, a jedan predmet ima jednog nositelja"
+  "Two accounts at once: nothing gets lost, and one item has one holder": "Dva računa odjednom: ništa se ne gubi, a jedan predmet ima jednog nositelja",
+  "Log in with the Google account that ran the test.": "Prijavi se Google računom kojim je test pokrenut."
 }

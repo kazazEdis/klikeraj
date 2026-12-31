@@ -9,13 +9,18 @@ import {
   type Resources,
 } from './access';
 import {erase} from './file';
-import {client, configured, loadGoogle, signIn} from './google';
+import {client, configured, identity, loadGoogle, signIn} from './google';
+import {digest} from '../sync/digest';
 import {pickerEnabled, selectResource, selectShared} from './picker';
 import type {Link} from './register';
 import {tryAlone, tryAsGuest, tryTogether} from './trialSteps';
 
 // The files of a test that was not cleaned up, for the next visit.
 const leftover = 'klikeraj-drive-test';
+interface Leftover {
+  id: string;
+  account: string;
+}
 interface Result {
   name: string;
   ok: boolean;
@@ -29,10 +34,12 @@ function sample() {
   ctx.fillRect(4, 4, 24, 24);
   return canvas.toDataURL('image/jpeg', 0.8);
 }
-function readLeftover(): string[] {
+// Another account would get the answer that the file does not exist.
+const accountOf = async (token: string) => digest(await identity(token));
+function readLeftover(): Leftover[] {
   try {
-    const ids: unknown = JSON.parse(localStorage.getItem(leftover) ?? '[]');
-    return Array.isArray(ids) ? ids.map(String) : [];
+    const found: unknown = JSON.parse(localStorage.getItem(leftover) ?? '[]');
+    return Array.isArray(found) ? found : [];
   } catch {
     return [];
   }
@@ -60,9 +67,9 @@ export default function Trial() {
   const [files, remember] = useState(readLeftover);
   const report = (name: string, ok: boolean, note?: string) =>
     add((all) => [...all, {name, ok, note}]);
-  function keep(ids: string[]) {
-    remember(ids);
-    if (ids.length) localStorage.setItem(leftover, JSON.stringify(ids));
+  function keep(next: Leftover[]) {
+    remember(next);
+    if (next.length) localStorage.setItem(leftover, JSON.stringify(next));
     else localStorage.removeItem(leftover);
   }
   useEffect(() => {
@@ -83,10 +90,11 @@ export default function Trial() {
   async function start() {
     const access = token || (await signIn(client));
     setToken(access);
+    const account = await accountOf(access);
     if (!invited) {
       setLink(
         await tryAlone(access, sample(), report, ({id, folder}) =>
-          keep([...files, id, folder]),
+          keep([...files, {id, account}, {id: folder, account}]),
         ),
       );
       return;
@@ -116,7 +124,7 @@ export default function Trial() {
     );
     pick(undefined);
     const photo = await tryAsGuest(access, invited, sample(), report);
-    if (photo) keep([...files, photo]);
+    if (photo) keep([...files, {id: photo, account}]);
   }
   async function meet() {
     await invite(token, link!, email);
@@ -127,9 +135,13 @@ export default function Trial() {
   }
   async function clean() {
     const access = token || (await signIn(client));
+    const account = await accountOf(access);
+    const own = files.filter((x) => x.account === account);
+    if (!own.length)
+      throw Error('Log in with the Google account that ran the test.');
     setToken(access);
-    for (const id of files) await erase(access, id);
-    keep([]);
+    for (const {id} of own) await erase(access, id);
+    keep(files.filter((x) => x.account !== account));
     setLink(undefined);
     share('');
   }

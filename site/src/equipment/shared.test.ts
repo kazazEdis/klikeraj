@@ -9,6 +9,7 @@ import {
   type Link,
   type State,
 } from './register';
+import {head, pause} from './file';
 import {send, storeOf} from './shared';
 import {SimulatedSheet} from './simulated';
 import {SimulatedFile} from './simulatedFile';
@@ -177,8 +178,20 @@ describe('only in a file', () => {
   });
   test('a lost answer followed by someone else counts once', async () => {
     const [ana, ivo] = [await open(), await open()];
-    drive.lost = true;
-    drive.after = () => take(ivo, '2', 'Ivo');
+    drive.after = async () => {
+      await take(ivo, '2', 'Ivo');
+      drive.lost = true;
+    };
+    expect(await take(ana, '1', 'Ana')).toHaveProperty('saved');
+    expect(await holders()).toEqual(['1:Ana', '2:Ivo']);
+    expect((await open()).rows).toHaveLength(5);
+  });
+  test('a save that never arrived is repeated after someone else saved', async () => {
+    const [ana, ivo] = [await open(), await open()];
+    drive.before = async () => {
+      await take(ivo, '2', 'Ivo');
+      drive.dropped = true;
+    };
     expect(await take(ana, '1', 'Ana')).toHaveProperty('saved');
     expect(await holders()).toEqual(['1:Ana', '2:Ivo']);
     expect((await open()).rows).toHaveLength(5);
@@ -231,6 +244,55 @@ describe('only in a file', () => {
     drive.careless = false;
     await store.check!('token', link);
     expect(await take(from, '1', 'Ana')).toHaveProperty('saved');
+  });
+  test('a refused first save in the check does not stop saving', async () => {
+    drive.before = async () => {
+      for (const file of drive.files.values()) file.etag += '-new';
+    };
+    await expect(storeOf(link).check!('token', link)).rejects.toThrow(
+      'Changed',
+    );
+    expect(await take(await open(), '1', 'Ana')).toHaveProperty('saved');
+  });
+  test('each inventory resumes by its own check', async () => {
+    const store = storeOf(link);
+    await store.check!('token', link);
+    const other = await store.publish('token', empty, new Map());
+    await pause('token', other.id, true);
+    await store.check!('token', other);
+    expect((await head('token', other.id)).paused).toBe(false);
+  });
+  test('a failed creation leaves no folder behind', async () => {
+    const before = drive.files.size;
+    const tools = parseTools('Tag,Model,Serial\n1,Drill,a');
+    const cover = {...tools[0], cover: 'absent'};
+    const data = {...empty, tools: [cover]};
+    await expect(
+      storeOf(link).publish(
+        ...([
+          'token',
+          {...data, ...project(upgrade(data))},
+          new Map(),
+        ] as const),
+      ),
+    ).rejects.toThrow();
+    expect(drive.files.size).toBe(before);
+  });
+  test('only the owner uses it as a personal copy', async () => {
+    const guest = 'ana@example.com';
+    await invite('token', link, guest);
+    const store = storeOf(link);
+    await expect(store.pull(guest, link.id)).rejects.toThrow('Owner only');
+    await expect(store.publish(guest, await open())).rejects.toThrow(
+      'Owner only',
+    );
+  });
+  test('changed history is not taken over silently', async () => {
+    const before = await open();
+    const rows = before.rows!.map((x) => ({...x, model: 'Other'}));
+    await expect(
+      storeOf(link).pull('token', link.id, {...before, rows}, link.folder),
+    ).rejects.toThrow('Conflict');
   });
   test('a lost connection during the check does not stop saving', async () => {
     drive.dropped = true;

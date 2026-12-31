@@ -114,8 +114,8 @@ export async function erase(token: string, id: string) {
 }
 
 // Google does not document that it refuses outdated saves. This tries one on
-// a throwaway file. False means that shared saving is no longer safe. A lost
-// connection or an expired login proves nothing, so it throws.
+// a throwaway file. Only an accepted outdated save means that shared saving is
+// no longer safe. Any other failure proves nothing, so it throws.
 export async function savesAreSafe(token: string) {
   const text = (value: string) => new TextEncoder().encode(value);
   const id = await createFile(
@@ -126,16 +126,10 @@ export async function savesAreSafe(token: string) {
   );
   try {
     const {etag} = await head(token, id);
-    if (!(await replace(token, id, etag, text('second')))) return false;
+    if (!(await replace(token, id, etag, text('second'))))
+      throw Error('Changed');
     if (await replace(token, id, etag, text('outdated'))) return false;
-    return (await head(token, id)).sum === (await digest('second'));
-  } catch (e) {
-    if (
-      e instanceof Error &&
-      ['Response', '400', '404', '410'].includes(e.message)
-    )
-      return false;
-    throw e;
+    return (await head(token, id)).sum !== (await digest('outdated'));
   } finally {
     await erase(token, id).catch(() => {});
   }
@@ -157,7 +151,7 @@ export const file: Store = {
   attempts: 10,
   version: async (token, id) => (await head(token, id)).sum,
   async check(token, link) {
-    const key = 'klikeraj-save-check';
+    const key = 'klikeraj-save-check/' + link.id;
     const today = new Date().toISOString().slice(0, 10);
     if (localStorage.getItem(key) === today) return;
     const safe = await savesAreSafe(token);
@@ -212,30 +206,36 @@ export const file: Store = {
       // Do not send photos for a save that cannot succeed.
       await current(token, link.id, link.version);
     const folder = link?.folder ?? (await createFolder(token));
-    const photos: Record<string, string> = Object.create(null);
-    for (const key of photoKeys(data)) {
-      photos[key] =
-        link?.files[key] ??
-        uploaded.get(key) ??
-        (await upload(token, folder, key, transient));
-      if (transient?.has(key)) uploaded.set(key, photos[key]);
+    try {
+      const photos: Record<string, string> = Object.create(null);
+      for (const key of photoKeys(data)) {
+        photos[key] =
+          link?.files[key] ??
+          uploaded.get(key) ??
+          (await upload(token, folder, key, transient));
+        if (transient?.has(key)) uploaded.set(key, photos[key]);
+      }
+      const body = await pack(tableRows(history, folder, photos), folder);
+      const version = await digest(new Blob([body]));
+      const id = link
+        ? await save(token, link.id, link.version, version, body)
+        : await createFile(
+            token,
+            {name: 'Klikeraj – shared inventory.json.gz', mimeType: packed},
+            body,
+            packed,
+          );
+      return {
+        ...{id, folder, files: photos, version, place: 'file'},
+        synced: new Date().toISOString(),
+        count: history.length,
+        schema: columns.length,
+      };
+    } catch (e) {
+      // Nobody else knows the new folder yet.
+      if (!link) await erase(token, folder).catch(() => {});
+      throw e;
     }
-    const body = await pack(tableRows(history, folder, photos), folder);
-    const version = await digest(new Blob([body]));
-    const id = link
-      ? await save(token, link.id, link.version, version, body)
-      : await createFile(
-          token,
-          {name: 'Klikeraj – shared inventory.json.gz', mimeType: packed},
-          body,
-          packed,
-        );
-    return {
-      ...{id, folder, files: photos, version, place: 'file'},
-      synced: new Date().toISOString(),
-      count: history.length,
-      schema: columns.length,
-    };
   },
 };
 async function current(token: string, id: string, version: string) {
