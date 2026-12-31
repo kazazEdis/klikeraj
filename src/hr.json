@@ -473,5 +473,8 @@
   "Use at most 100 characters for the name.": "Naziv može imati najviše 100 znakova.",
   "Add another row": "Dodaj još jedan redak",
   "Save items": "Spremi predmete",
-  "Review items": "Pregledaj predmete"
+  "Review items": "Pregledaj predmete",
+  "Copy to Spreadsheet": "Kopiraj u tablicu",
+  "Copied to clipboard. Select a cell in Excel or Google Sheets and paste with Ctrl+V (⌘V on Mac).": "Kopirano u međuspremnik. Odaberi ćeliju u Excelu ili Google tablicama i zalijepi pomoću Ctrl+V (⌘V na Macu).",
+  "Automatic copy was blocked. Copy the selected text, then paste it into your spreadsheet.": "Automatsko kopiranje je blokirano. Kopiraj označeni tekst i zalijepi ga u tablicu."
 }

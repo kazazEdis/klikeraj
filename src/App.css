@@ -356,3 +356,32 @@ form {
     font-size: min(30px, calc(70cqw / var(--digits)));
   }
 }
+
+.table-export {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+  margin-block: 4px;
+}
+.table-export > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.table-export button {
+  flex: 1 1 auto;
+  min-height: 44px;
+}
+.table-export textarea {
+  width: 100%;
+  min-width: 0;
+  font: inherit;
+  color: var(--ink);
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.table-export [role='status'] {
+  color: var(--ink);
+  line-height: 1.5;
+}

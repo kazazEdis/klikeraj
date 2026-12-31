@@ -3,7 +3,7 @@ import {rotation, toggleRotation} from './safety';
 import {Recovery, Merge} from './Recovery';
 import {useEffect, useState} from 'react';
 import {useLocale} from '../locale';
-import {csv, download} from '../model';
+import {TableExport} from '../TableExport';
 import {parseTools, rowsFor, validateRegister, type Tool} from './register';
 import {backup, unpack} from './storage';
 import {
@@ -77,14 +77,12 @@ export function Files({data, run, commit}: Actions) {
       <h3>{t('Export')}</h3>
       <Recovery {...{data, run, commit}} />
       <div className="options">
-        <button onClick={() => download('tools.csv', csv(rows[0]), 'text/csv')}>
-          {t('Item status')} · CSV
-        </button>
-        <button
-          onClick={() => download('handoffs.csv', csv(rows[1]), 'text/csv')}
-        >
-          {t('Handoff history')} · CSV
-        </button>
+        <TableExport file="tools.csv" title="Item status" rows={rows[0]} />
+        <TableExport
+          file="handoffs.csv"
+          title="Handoff history"
+          rows={rows[1]}
+        />
         <button onClick={() => run(() => backup(data))}>
           {t('Back up register with photos')}
         </button>

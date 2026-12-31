@@ -1,3 +1,4 @@
+import {TableExport} from './TableExport';
 import type {Board, Workspace} from './model';
 import type {PanelProps} from './controls';
 import {useLocale, LanguageSelect} from './locale';
@@ -20,7 +21,6 @@ import {
   uid,
   validate,
   download,
-  csv,
 } from './model';
 export function Editor({
   b,
@@ -539,26 +539,20 @@ export function History({data, b}: PanelProps) {
                 {n}
               </div>
             ))}
-          <button
-            onClick={() =>
-              download(
-                'history.csv',
-                csv([
-                  ['Time', 'Counter', 'Action', 'Before', 'After'].map(t),
-                  ...rows.map((h) => [
-                    new Date(h.time).toISOString(),
-                    name(h),
-                    t(h.action),
-                    h.before,
-                    h.after,
-                  ]),
-                ]),
-                'text/csv',
-              )
-            }
-          >
-            {t('Export history CSV')}
-          </button>
+          <TableExport
+            file="history.csv"
+            label="Export history CSV"
+            rows={[
+              ['Time', 'Counter', 'Action', 'Before', 'After'].map(t),
+              ...rows.map((h) => [
+                new Date(h.time).toISOString(),
+                name(h),
+                t(h.action),
+                h.before,
+                h.after,
+              ]),
+            ]}
+          />
           {rows.map((h, i) => (
             <p key={i}>
               <b>{name(h)}</b> · {h.before} → {h.after}
@@ -677,36 +671,30 @@ export function Files({data, b: board, edit, close, search}: PanelProps) {
   return (
     <div className="options">
       <h3>{name(b)}</h3>
-      <button
-        onClick={() =>
-          download(
-            'board.csv',
-            csv([
-              [
-                'Counter',
-                'Value',
-                'Goal',
-                'Step',
-                'Updated',
-                'Start value',
-                'Batch size',
-              ].map(t),
-              ...b.items.map((c) => [
-                c.name,
-                c.value,
-                c.goal,
-                c.step,
-                new Date(c.updated).toISOString(),
-                c.start,
-                b.mode === 'Inventory' ? (c.batch ?? 10) : null,
-              ]),
-            ]),
-            'text/csv',
-          )
-        }
-      >
-        {t('Download CSV')}
-      </button>
+      <TableExport
+        file="board.csv"
+        label="Download CSV"
+        rows={[
+          [
+            'Counter',
+            'Value',
+            'Goal',
+            'Step',
+            'Updated',
+            'Start value',
+            'Batch size',
+          ].map(t),
+          ...b.items.map((c) => [
+            c.name,
+            c.value,
+            c.goal,
+            c.step,
+            new Date(c.updated).toISOString(),
+            c.start,
+            b.mode === 'Inventory' ? (c.batch ?? 10) : null,
+          ]),
+        ]}
+      />
       <button onClick={() => image(b, t)}>{t('Save image (PNG)')}</button>
       <button
         onClick={() => {

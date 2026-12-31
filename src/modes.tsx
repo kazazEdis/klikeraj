@@ -1,9 +1,10 @@
+import {TableExport} from './TableExport';
 import type {Board, Counter, Mode} from './model';
 import type {Controls, Edit} from './controls';
 import {useEffect, useState} from 'react';
 import {useLocale} from './locale';
 import Icon from './Icon';
-import {colors, localDay, finishSet, record, csv, download} from './model';
+import {colors, localDay, finishSet, record} from './model';
 import './modes.css';
 
 // The scale sweeps 246 degrees with a major mark every fifth tick.
@@ -326,21 +327,11 @@ export function Logbook({b}: {b: Board}) {
   );
   return (
     <>
-      <button
-        className="primary"
-        onClick={() =>
-          download(
-            'sets.csv',
-            csv([
-              ['Counter', 'Set', 'Value', 'Status', 'Time'].map(t),
-              ...rows,
-            ]),
-            'text/csv',
-          )
-        }
-      >
-        {t('Download sets CSV')}
-      </button>
+      <TableExport
+        file="sets.csv"
+        label="Download sets CSV"
+        rows={[['Counter', 'Set', 'Value', 'Status', 'Time'].map(t), ...rows]}
+      />
       {b.items.map((c) => (
         <div key={c.id}>
           <h3>{name(c)}</h3>
@@ -401,7 +392,11 @@ export function Summary({b, edit}: {b: Board; edit: Edit}) {
         <strong>
           {t('Stock total')} · {b.items.reduce((s, c) => s + c.value, 0)}
         </strong>
-        <a href={lang === 'hr' ? '/hr/inventory-tracker/' : '/inventory-tracker/'}>
+        <a
+          href={
+            lang === 'hr' ? '/hr/inventory-tracker/' : '/inventory-tracker/'
+          }
+        >
           {t('Inventory tracker')} ↗
         </a>
       </div>
