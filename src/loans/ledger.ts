@@ -1,3 +1,4 @@
+import type {Template} from './workflow';
 import {get, update} from 'idb-keyval';
 
 // Transport is user-controlled. Each event signs the complete preceding
@@ -17,6 +18,7 @@ export const currencies = [
   'CZK',
 ];
 export interface Ledger {
+  template?: Template;
   custom?: boolean;
   id: string;
   name: string;
@@ -30,8 +32,15 @@ export async function addLedger(
   name: string,
   currency: string,
   custom = false,
+  template?: Template,
 ) {
-  const ledger = {custom, name: name.trim(), currency, id: crypto.randomUUID()};
+  const ledger = {
+    template,
+    custom,
+    name: name.trim(),
+    currency,
+    id: crypto.randomUUID(),
+  };
   if (
     !ledger.name ||
     ledger.name.length > 70 ||

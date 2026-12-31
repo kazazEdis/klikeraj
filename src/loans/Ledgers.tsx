@@ -1,3 +1,4 @@
+import {templates, type Template} from './workflow';
 import Custom from './Custom';
 import {useEffect, useState} from 'react';
 import {useLocale} from '../locale';
@@ -70,7 +71,8 @@ export default function Ledgers() {
               const ledger = await addLedger(
                 name,
                 type === 'Currency' ? String(form.get('currency')) : '',
-                type === 'Custom',
+                type in templates,
+                type in templates ? (type as Template) : undefined,
               );
               set(await listLedgers());
               open(ledger);
@@ -94,11 +96,20 @@ export default function Ledgers() {
           <label>
             {t('Ledger type')}
             <select value={type} onChange={(e) => choose(e.target.value)}>
-              {['Custom', 'Inventory tracker', 'Currency', 'Other loans'].map((x) => (
-                <option key={x} value={x}>
-                  {t(x)}
-                </option>
-              ))}
+              <optgroup label={t('Editable workflows')}>
+                {Object.keys(templates).map((x) => (
+                  <option key={x} value={x}>
+                    {t(x)}
+                  </option>
+                ))}
+              </optgroup>
+              <optgroup label={t('Google Sheets and signed records')}>
+                {['Inventory tracker', 'Currency', 'Other loans'].map((x) => (
+                  <option key={x} value={x}>
+                    {t(x)}
+                  </option>
+                ))}
+              </optgroup>
             </select>
           </label>
           {type === 'Currency' && (
@@ -111,9 +122,12 @@ export default function Ledgers() {
               </select>
             </label>
           )}
+          {type in templates && (
+            <b>{templates[type as Template].map((x) => t(x)).join(' → ')}</b>
+          )}
           <small>
             {t(
-              type === 'Custom'
+              type in templates
                 ? 'Define your own fields or start from an example. Saved in this browser only.'
                 : type === 'Inventory tracker'
                   ? 'Track tagged items, photos and returns. Switching inventories ends your Google session.'
@@ -151,7 +165,10 @@ export default function Ledgers() {
           <button key={x.id} onClick={() => open(x)}>
             <b>{x.name}</b>
             <small>
-              {x.custom ? t('Custom') : x.currency || t('Other loans')} →
+              {x.custom
+                ? t(x.template ?? 'Custom')
+                : x.currency || t('Other loans')}{' '}
+              →
             </small>
           </button>
         ))}

@@ -115,3 +115,9 @@ The production build generates a linked `index.md` for every sitemap page using 
 Open `/ledgers/` or `/hr/ledgers/`. Custom ledgers store a user-defined schema and entries locally in IndexedDB. Carpool is an editable example. Stable field IDs preserve entries through renaming and reordering. Changes from a stale tab are rejected. Spreadsheet copy and CSV include only filtered entries. These exports do not restore the schema.
 
 Items open the inventory tracker with optional Google sync. Columns X–Z hold category, registration photo link and asset details. Back up older sheets before editing. Currency and other loan ledgers exchange signed files manually between two browser profiles. Compare device codes with the other party independently. Signatures show key continuity only. There is no payment processing, automatic message delivery or central conflict resolution. Clearing site data removes the local signing key.
+
+### Editable workflows
+
+Choose Inventory & logistics, Lending & borrowing, Money, Shared resources, Carpool or Custom. Review the initial fields and steps, then save. Edit fields also configures the workflow. The first status is the start. Allowed next steps may branch or loop. Required evidence and local manager approval apply on each save at that status. The manager password is a convenience for shared devices. Browser storage access bypasses it. Use the dedicated Inventory tracker for Drive permissions and team sync, or Currency and Other loans for signed bilateral exchanges.
+
+Local entries keep previous versions with UTC validity intervals. Older records have an unknown start until edited. Archiving retains history. CSV exports omit image contents and do not restore the ledger. Photos remain in local storage and count toward the browser quota. Export before clearing site data.

@@ -1,0 +1,188 @@
+export const templates = {
+  'Inventory & logistics': ['Received', 'Stored', 'Issued', 'Returned'],
+  'Lending & borrowing': [
+    'Requested',
+    'Approved',
+    'Transferred',
+    'Received',
+    'Returned',
+  ],
+  Money: ['Requested', 'Approved', 'Paid', 'Confirmed', 'Settled'],
+  'Shared resources': ['Reserved', 'In use', 'Released'],
+  Carpool: ['Scheduled', 'In progress', 'Completed', 'Settled'],
+  Custom: [],
+};
+export type Template = keyof typeof templates;
+export const types = [
+  'Text',
+  'Number',
+  'Currency',
+  'Person',
+  'Location',
+  'Photo',
+  'Date',
+  'Time',
+  'Choice',
+  'Notes',
+] as const;
+export type Kind = (typeof types)[number];
+export type Field = {
+  id: string;
+  name: string;
+  kind: Kind;
+  required: boolean;
+  options: string;
+};
+export type Stage = {
+  id: string;
+  name: string;
+  next: string[];
+  note: boolean;
+  photo: boolean;
+  restricted: boolean;
+  confirm: boolean;
+};
+export type Entry = {
+  id: string;
+  values: Record<string, string>;
+  stage?: string;
+  from?: string;
+  until?: string;
+  note?: string;
+  photo?: string;
+  confirmed?: boolean;
+  archived?: boolean;
+  label?: string;
+};
+export type Book = {
+  revision: number;
+  fields: Field[];
+  entries: Entry[];
+  history?: Entry[];
+  stages?: Stage[];
+  guard?: string;
+};
+export function field(name = '', kind: Kind = 'Text', required = false): Field {
+  return {id: crypto.randomUUID(), name, kind, required, options: ''};
+}
+export function stage(name = ''): Stage {
+  return {
+    name,
+    id: crypto.randomUUID(),
+    next: [],
+    note: false,
+    photo: false,
+    restricted: false,
+    confirm: false,
+  };
+}
+export function preset(type: Template, t: (s: string) => string) {
+  const stages = templates[type].map((s) => stage(t(s)));
+  stages.forEach((s, i) => {
+    if (stages[i + 1]) s.next = [stages[i + 1].id];
+  });
+  if (type === 'Inventory & logistics') stages[3].next = [stages[1].id];
+  const fields: Field[] =
+    type === 'Custom' ? [field()] : [field(t('Date'), 'Date', true)];
+  if (type === 'Carpool')
+    fields.push(
+      field(t('Driver'), 'Person', true),
+      field(t('Route'), 'Location'),
+      field(t('Passengers')),
+      field(t('Distance (km)'), 'Number'),
+      field(t('Cost (€)'), 'Currency'),
+    );
+  else if (type === 'Money' || type === 'Lending & borrowing')
+    fields.push(
+      field(t('Borrower'), 'Person', true),
+      field(t('Lender'), 'Person', true),
+      type === 'Money'
+        ? field(t('Amount (€)'), 'Currency', true)
+        : field(t('Description'), 'Text', true),
+    );
+  else if (type !== 'Custom')
+    fields.push(
+      field(t('Description'), 'Text', true),
+      field(t('Location'), 'Location'),
+      field(t('Holder'), 'Person'),
+    );
+  return {fields, stages};
+}
+export function destinations(stages: Stage[], row: Entry) {
+  const current = stages.find((s) => s.id === row.stage);
+  return current
+    ? stages.filter((s) => s === current || current.next.includes(s.id))
+    : stages.slice(0, 1);
+}
+export function validStages(stages: Stage[], entries: Entry[]) {
+  const names = stages.map((s) => s.name.trim().toLowerCase());
+  const ids = new Set(stages.map((s) => s.id));
+  if (
+    names.includes('') ||
+    new Set(names).size !== names.length ||
+    entries.some((e) => e.stage && !ids.has(e.stage))
+  )
+    return false;
+  const seen = new Set(stages.slice(0, 1).map((s) => s.id));
+  for (const id of seen)
+    stages.find((s) => s.id === id)?.next.forEach((x) => seen.add(x));
+  return (
+    seen.size === stages.length &&
+    stages.every((s) => s.next.every((x) => ids.has(x)))
+  );
+}
+export function revise(
+  book: Book,
+  row: Entry,
+  authorized = false,
+  now = Date.now(),
+): Book {
+  const old = book.entries.find((x) => x.id === row.id);
+  const stages = book.stages ?? [];
+  const target = destinations(stages, old ?? {id: row.id, values: {}}).find(
+    (s) => s.id === row.stage,
+  );
+  if (stages.length && !target) throw Error('Invalid transition');
+  if ((target?.restricted || (row.archived && book.guard)) && !authorized)
+    throw Error('Approval required');
+  if (
+    !row.archived &&
+    ((target?.note && !row.note?.trim()) ||
+      (target?.photo && !row.photo) ||
+      (target?.confirm && !row.confirmed))
+  )
+    throw Error('Missing evidence');
+  const from = new Date(
+    Math.max(now, old?.from ? Date.parse(old.from) + 1 : 0),
+  ).toISOString();
+  const history = book.history ?? [];
+  return {
+    ...book,
+    history: old ? [{...old, until: from}, ...history] : history,
+    entries: [
+      {...row, label: target?.name, from},
+      ...book.entries.filter((x) => x.id !== row.id),
+    ],
+  };
+}
+export async function passcode(password: string, salt: string) {
+  const encoder = new TextEncoder();
+  const key = await crypto.subtle.importKey(
+    'raw',
+    encoder.encode(password),
+    'PBKDF2',
+    false,
+    ['deriveBits'],
+  );
+  const bytes = await crypto.subtle.deriveBits(
+    {
+      name: 'PBKDF2',
+      salt: encoder.encode(salt),
+      hash: 'SHA-256',
+      iterations: 600000,
+    },
+    key,
+    256,
+  );
+  return btoa(String.fromCharCode(...new Uint8Array(bytes)));
+}
