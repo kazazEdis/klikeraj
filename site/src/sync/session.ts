@@ -171,6 +171,14 @@ export async function disconnect(clear: boolean) {
   });
   await reload();
 }
+// Everything from the other devices is here once this ends.
+export async function syncNow() {
+  if (!session.account) return;
+  for (let i = 0; running && i < 300; i++)
+    await new Promise((resolve) => setTimeout(resolve, 200));
+  // It may fail, or another tab may hold the sync.
+  if (!(await run(session.account))) throw Error('Not synced');
+}
 export function schedule(delay: number) {
   if (!token) return;
   clearTimeout(timer);
@@ -188,14 +196,16 @@ async function exclusive(work: () => Promise<void>, skip = false) {
   );
 }
 let running = false;
+// Answers whether every inventory is now in step.
 async function run(account: string) {
   // An open form keeps its place. The next check follows within a minute.
-  if (!token || !account || !navigator.onLine || editing()) return;
+  if (!token || !account || !navigator.onLine || editing()) return false;
   if (running) {
     again = true;
-    return;
+    return false;
   }
   running = true;
+  let complete = false;
   update({busy: true});
   const access = token;
   try {
@@ -214,6 +224,7 @@ async function run(account: string) {
             replaced: session.replaced || items.replaced,
             error: '',
           });
+          complete = !items.unreadable.length;
           return;
         } catch (error) {
           // Another device was faster. Merge its upload first.
@@ -231,7 +242,7 @@ async function run(account: string) {
     }, true);
   } catch (error) {
     const reason = error instanceof Error ? error.message : '';
-    if (access !== token) return;
+    if (access !== token) return false;
     if (reason === '401') logOut('Google session expired. Sign in again.');
     else
       update({
@@ -246,4 +257,5 @@ async function run(account: string) {
       schedule(500);
     }
   }
+  return complete;
 }

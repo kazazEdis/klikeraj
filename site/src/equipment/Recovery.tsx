@@ -31,6 +31,7 @@ export function Recovery({data, run, commit}: Actions) {
           <button
             onClick={() =>
               run(async () => {
+                if (data.link?.place) throw Error('Stop sharing');
                 if (
                   !confirm(
                     t('Replace this register? A backup will download first.'),

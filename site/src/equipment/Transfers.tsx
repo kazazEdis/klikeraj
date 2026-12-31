@@ -2,6 +2,7 @@ import type {OwnerSession} from './useOwnerSession';
 import {ModelReview} from './ModelReview';
 import {reviewModels, modelKey, modelSummary} from './models';
 import {selectResource, pickerEnabled} from './picker';
+import {fileAt} from './access';
 import {rotation, toggleRotation} from './safety';
 import {Recovery, Merge} from './Recovery';
 import {useEffect, useMemo, useState} from 'react';
@@ -120,6 +121,7 @@ export function Files({data, run, commit}: Actions) {
               e.target.value = '';
               if (file)
                 run(async () => {
+                  if (data.link?.place) throw Error('Stop sharing');
                   const {data: restored, photos} = unpack(
                     JSON.parse(await file.text()),
                   );
@@ -155,6 +157,7 @@ export function Sheets({
   hint,
   drive,
   suggested = '',
+  moved,
 }: Actions & {
   token: string;
   setToken: (token: string) => void;
@@ -162,6 +165,8 @@ export function Sheets({
   // The inventory can live in the user's Drive folder instead.
   drive: boolean;
   suggested?: string;
+  // The sheet that another device uses instead by now.
+  moved?: string;
 }) {
   const {t, lang} = useLocale();
   const [status, setStatus] = useState<'loading' | 'ready' | 'failed'>(
@@ -182,11 +187,11 @@ export function Sheets({
       active = false;
     };
   }, [token, status]);
-  const target = data.link?.id || suggested;
-  const url = target
-    ? 'https://docs.google.com/spreadsheets/d/' + target + '/edit'
-    : '';
-  const [source, setSource] = useState(url);
+  const target = data.link?.id || (fileAt(suggested) ? '' : suggested);
+  const at = (id: string) =>
+    id && 'https://docs.google.com/spreadsheets/d/' + id + '/edit';
+  const url = at(target);
+  const [source, setSource] = useState(at(moved || target));
   async function pick(id = '') {
     const dialog = document.querySelector<HTMLDialogElement>('dialog[open]');
     // A native modal makes the Google Picker iframe outside the dialog inert.
@@ -199,7 +204,7 @@ export function Sheets({
   }
   async function connect(browse = false) {
     const id = sheetId(browse ? await pick() : source);
-    setSource('https://docs.google.com/spreadsheets/d/' + id + '/edit');
+    setSource(at(id));
     let destination;
     try {
       destination = await inspectWorkbook(token, id);
@@ -447,7 +452,7 @@ export function Sheets({
   );
 }
 
-function Backups({id, run}: {id: string; run: Actions['run']}) {
+export function Backups({id, run}: {id: string; run: Actions['run']}) {
   const {t} = useLocale();
   const [value, setValue] = useState<Awaited<ReturnType<typeof rotation>>>();
   useEffect(() => {

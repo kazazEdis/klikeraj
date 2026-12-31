@@ -13,6 +13,7 @@ import {
   type Shared,
 } from '../equipment/branches';
 import {project} from '../equipment/history';
+import {addressOf} from '../equipment/access';
 import type {State} from '../equipment/register';
 import {
   allPhotos,
@@ -37,7 +38,7 @@ import {
 export interface KnownInventory {
   revision: string;
   sums: string[];
-  // The Google Sheet this browser uses for the inventory, or nothing.
+  // The Google Sheet or shared file this browser uses, or nothing.
   link: string;
   // The Google Sheet the user's devices last agreed on. It stays empty with
   // `placed` above zero after the user moved the inventory to Drive.
@@ -155,7 +156,7 @@ export async function syncInventories(drive: Drive) {
     );
     let name = own.find((x) => x.id === id)?.name;
     let local = await openState(id);
-    const link = local.link?.id ?? '';
+    const link = addressOf(local.link);
     const last = known[id];
     const sums = files.map((x) => x.sum);
     const current = !!last && sums.join() === last.sums.join();
@@ -266,7 +267,8 @@ export async function syncInventories(drive: Drive) {
           });
         }
         const [main, ...extra] = files;
-        const body = {format, id, name, sheet, placed, ...merged, photos};
+        const {rows, shared} = merged;
+        const body = {format, id, name, sheet, placed, rows, shared, photos};
         const {sum} = await drive.upload({
           old: main,
           name:

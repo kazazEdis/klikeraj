@@ -2,9 +2,16 @@ import {useLocale} from '../locale';
 import type {KnownInventory} from '../sync/inventories';
 import {conflicts, decide, fresh, type Shared} from './branches';
 import {project, type Version} from './history';
+import {fileAt} from './access';
 import type {State} from './register';
 import '../sync/account.css';
 
+// The place that another device chose since, if any. '' is the owner's Drive.
+export function movedTo(link: string, known?: KnownInventory) {
+  // The sync may not have recorded a change made in this browser yet.
+  if (!known?.placed || known.sheet === link || known.link !== link) return;
+  return known.sheet;
+}
 // Tells this browser when another device keeps the inventory elsewhere.
 export function Placement({
   link,
@@ -16,20 +23,25 @@ export function Placement({
   open: () => void;
 }) {
   const {t} = useLocale();
-  if (!known?.placed || known.sheet === link) return null;
-  // The sync has not yet recorded a change made in this browser.
-  if (known.link !== link) return null;
+  const place = movedTo(link, known);
+  if (place === undefined) return null;
   return (
     <div role="status" className="drive-status">
       <span>
         {t(
-          known.sheet
-            ? 'On another device you keep this inventory in a Google Sheet. Load the sheet here to see the same items.'
-            : 'On another device you moved this inventory to your Google Drive. Move it here too, or this browser will keep using the old sheet.',
+          fileAt(place)
+            ? 'On another device you share this inventory through a file in Google Drive. Open it here to see the same items.'
+            : place
+              ? 'On another device you keep this inventory in a Google Sheet. Load the sheet here to see the same items.'
+              : fileAt(link)
+                ? 'On another device you stopped sharing this inventory. Stop sharing it here too, or this browser will keep using the shared file.'
+                : 'On another device you moved this inventory to your Google Drive. Move it here too, or this browser will keep using the old sheet.',
         )}
       </span>
       <div className="loan-actions">
-        <button onClick={open}>{t('Google Sheets')}</button>
+        <button onClick={open}>
+          {t(fileAt(place) || fileAt(link) ? 'Google Drive' : 'Google Sheets')}
+        </button>
       </div>
     </div>
   );
