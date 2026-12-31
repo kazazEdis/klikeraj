@@ -1,3 +1,4 @@
+import {draftItems} from './ItemList';
 import {Photo, Signature, TeamMode} from './Media';
 import {people} from './directory';
 import {useContext, useEffect, useState} from 'react';
@@ -69,12 +70,13 @@ export function ToolForm({tool, data, commit, run}: Actions & {tool?: Tool}) {
           required
           maxLength={40}
           readOnly={!!tool}
-          defaultValue={tool?.tag}
+          defaultValue={tool?.tag ?? draftItems(data.tools, [''])[0].tag}
         />
       </label>
       <label>
         {t('Name or model')}
         <input
+          autoFocus={!tool}
           name="model"
           placeholder={t('Travel tripod')}
           required

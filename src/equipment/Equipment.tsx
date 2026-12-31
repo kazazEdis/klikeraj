@@ -1,3 +1,4 @@
+import {ItemList} from './ItemList';
 import type {OwnerSession} from './useOwnerSession';
 import {refreshOnAction} from './polling';
 import {SyncStatus, useSheetCheck, changedTool} from './SyncStatus';
@@ -23,7 +24,8 @@ const actions = ['Scan QR', 'People', 'Shift report', 'QR labels'] as const;
 type Panel =
   | {title: (typeof actions)[number]; tool?: undefined}
   | {
-      title: 'Share' | 'Add item' | 'Google Sheets' | 'Import & export';
+      title:
+        'Share' | 'Add list' | 'Add item' | 'Google Sheets' | 'Import & export';
       tool?: undefined;
     }
   | {title: 'History' | 'Edit item' | 'Check out' | 'Return'; tool: Tool};
@@ -332,15 +334,17 @@ function PersonalEquipment({
             <Icon name="sheet" />
             {t('Google Sheets')}
           </button>
-          <button
-            className="primary"
-            disabled={syncing}
-            onPointerDown={sheet.prepare}
-            onClick={(e) => void begin({title: 'Add item'}, e.currentTarget)}
-          >
-            <Icon name="plus" />
-            {t('Add item')}
-          </button>
+          {!!data.tools.length && (
+            <button
+              className="primary"
+              disabled={syncing}
+              onPointerDown={sheet.prepare}
+              onClick={(e) => void begin({title: 'Add item'}, e.currentTarget)}
+            >
+              <Icon name="plus" />
+              {t('Add item')}
+            </button>
+          )}
         </div>
       </div>
       {data.link && (
@@ -376,17 +380,29 @@ function PersonalEquipment({
         </p>
       )}
       <div className="field-actions">
-        {actions.map((title, i) => (
+        {!!data.tools.length && (
           <button
-            key={title}
-            className={i === 0 ? 'scan' : ''}
-            disabled={syncing || (title === 'QR labels' && !data.tools.length)}
-            onClick={() => show({title})}
+            disabled={syncing}
+            onPointerDown={sheet.prepare}
+            onClick={(e) => void begin({title: 'Add list'}, e.currentTarget)}
           >
-            <Icon name={(['focus', 'list', 'log', 'grid'] as const)[i]} />
-            {t(title)}
+            {t('Add list')}
           </button>
-        ))}
+        )}
+        {actions.map(
+          (title, i) =>
+            (data.tools.length > 0 || title === 'People') && (
+              <button
+                key={title}
+                className={i === 0 ? 'scan' : ''}
+                disabled={syncing}
+                onClick={() => show({title})}
+              >
+                <Icon name={(['focus', 'list', 'log', 'grid'] as const)[i]} />
+                {t(title)}
+              </button>
+            ),
+        )}
       </div>
       {install && (
         <button
@@ -409,18 +425,24 @@ function PersonalEquipment({
           }}
         />
       )}
-      <div className="eq-filters">
-        {filters.map((f) => (
-          <button key={f} aria-pressed={f === filter} onClick={() => choose(f)}>
-            <b>
-              {f === 'All items'
-                ? data.tools.length
-                : data.tools.filter((x) => status(x) === f).length}
-            </b>
-            {t(f)}
-          </button>
-        ))}
-      </div>
+      {!!data.tools.length && (
+        <div className="eq-filters">
+          {filters.map((f) => (
+            <button
+              key={f}
+              aria-pressed={f === filter}
+              onClick={() => choose(f)}
+            >
+              <b>
+                {f === 'All items'
+                  ? data.tools.length
+                  : data.tools.filter((x) => status(x) === f).length}
+              </b>
+              {t(f)}
+            </button>
+          ))}
+        </div>
+      )}
       {!data.tools.length ? (
         <div className="eq-empty">
           <Icon name="box" size={40} />
@@ -430,13 +452,30 @@ function PersonalEquipment({
               'Add a book, laptop, camera or tool. Track who has it, when it’s due and how it looks on return.',
             )}
           </p>
-          <button
-            className="primary"
-            disabled={syncing}
-            onClick={() => show({title: 'Import & export'})}
-          >
-            {t('Import items from CSV')}
-          </button>
+          <div className="start-items">
+            <button
+              className="primary"
+              disabled={syncing}
+              onPointerDown={sheet.prepare}
+              onClick={(e) => void begin({title: 'Add item'}, e.currentTarget)}
+            >
+              <Icon name="plus" />
+              {t('Add item')}
+            </button>
+            <button
+              disabled={syncing}
+              onPointerDown={sheet.prepare}
+              onClick={(e) => void begin({title: 'Add list'}, e.currentTarget)}
+            >
+              {t('Add list')}
+            </button>
+            <button
+              disabled={syncing}
+              onClick={() => show({title: 'Import & export'})}
+            >
+              {t('Import items from CSV')}
+            </button>
+          </div>
         </div>
       ) : (
         <>
@@ -637,6 +676,7 @@ function PersonalEquipment({
                   }
                 />
               )}
+              {panel.title === 'Add list' && <ItemList {...props} />}
               {panel.title === 'Import & export' && <Files {...props} />}
               {panel.title === 'Share' &&
                 (data.link && token ? (

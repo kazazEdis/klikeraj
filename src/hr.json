@@ -462,5 +462,16 @@
   "Start empty or include the items saved here. Klikeraj creates the spreadsheet and photo folder for you.": "Započni s praznom evidencijom ili uključi ovdje spremljene predmete. Klikeraj izrađuje tablicu i mapu fotografija.",
   "Add a new Inventory tab with your local items? Existing tabs stay unchanged. Everyone with spreadsheet access can see your inventory.": "Dodati novu karticu Inventory s lokalnim predmetima? Postojeće kartice ostaju nepromijenjene. Svi s pristupom tablici vidjet će tvoju evidenciju.",
   "This item changed. Review its latest status before continuing.": "Stanje predmeta se promijenilo. Provjeri najnovije stanje prije nastavka.",
-  "Travel tripod": "Putni stativ"
+  "Travel tripod": "Putni stativ",
+  "Add list": "Dodaj popis",
+  "Item names": "Nazivi predmeta",
+  "Book\nCamera\nTripod": "Knjiga\nFotoaparat\nStativ",
+  "Type or paste one name per line. Repeat a name for each copy.": "Upiši ili zalijepi jedan naziv po retku. Za svaki primjerak ponovi naziv.",
+  "Location for all items": "Lokacija svih predmeta",
+  "Check the suggested tags before saving. Serial numbers are optional.": "Prije spremanja provjeri predložene oznake. Serijski brojevi nisu obvezni.",
+  "This tag is already in use.": "Ova je oznaka već u upotrebi.",
+  "Use at most 100 characters for the name.": "Naziv može imati najviše 100 znakova.",
+  "Add another row": "Dodaj još jedan redak",
+  "Save items": "Spremi predmete",
+  "Review items": "Pregledaj predmete"
 }
