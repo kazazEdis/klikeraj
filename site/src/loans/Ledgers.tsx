@@ -12,6 +12,8 @@ import {
   type Ledger,
 } from './ledger';
 import {unpack} from './backup';
+import {isLoanBackup} from './recovery';
+import {UnlockLoans} from './LoanBackup';
 import {
   inventories,
   inventoryId,
@@ -41,6 +43,7 @@ export default function Ledgers() {
   const [failed, fail] = useState(false);
   const [busy, wait] = useState(false);
   const [invalid, reject] = useState(false);
+  const [locked, unlock] = useState('');
   const tracker = (lang === 'hr' ? '/hr/' : '/') + 'ledgers/?type=inventory';
   const items = [{id: '', name: t('Main inventory')}, ...inventories()];
   useEffect(() => {
@@ -52,19 +55,29 @@ export default function Ledgers() {
       });
     // Read again on return, because the open ledger may be renamed or deleted.
   }, [id]);
+  async function show(ledger: Ledger) {
+    set(await listLedgers());
+    openLedger(ledger.id);
+  }
   async function restore(input: HTMLInputElement) {
     const file = input.files?.[0];
     if (!file) return;
     wait(true);
     reject(false);
     fail(false);
+    unlock('');
     try {
-      const ledger = await createLedger(
-        unpack(await file.text()),
-        items.map((x) => x.name),
+      const raw = await file.text();
+      if (isLoanBackup(raw)) {
+        unlock(raw);
+        return;
+      }
+      await show(
+        await createLedger(
+          unpack(raw),
+          items.map((x) => x.name),
+        ),
       );
-      set(await listLedgers());
-      openLedger(ledger.id);
     } catch {
       reject(true);
     } finally {
@@ -126,6 +139,7 @@ export default function Ledgers() {
             create(!creating);
             reject(false);
             fail(false);
+            unlock('');
           }}
         >
           {t(creating ? 'Cancel' : 'New ledger')}
@@ -249,10 +263,28 @@ export default function Ledgers() {
               disabled={busy}
               onChange={(e) => void restore(e.currentTarget)}
             />
-            <small>
-              {t('Adds a separate ledger. Existing ledgers stay unchanged.')}
-            </small>
+            {!locked && (
+              <small>
+                {t('Adds a separate ledger. Existing ledgers stay unchanged.')}
+              </small>
+            )}
           </label>
+          {locked && (
+            <UnlockLoans
+              key={locked}
+              file={locked}
+              reserved={items.map((x) => x.name)}
+              restored={async (ledger) => {
+                await show(ledger);
+                unlock('');
+                create(false);
+              }}
+              failed={() => {
+                unlock('');
+                reject(true);
+              }}
+            />
+          )}
           {invalid && (
             <p role="alert">
               {t(

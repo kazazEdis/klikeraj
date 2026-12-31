@@ -6,7 +6,8 @@ import {del, get, set, update} from 'idb-keyval';
 // Transport is user-controlled. Each event signs the complete preceding
 // history and the original terms. A device key proves continuity, not identity.
 const keyName = 'klikeraj-loan-key-v1';
-const bookName = 'klikeraj-loans-v1';
+const recoveredName = 'klikeraj-loan-recovered-v1';
+export const bookName = 'klikeraj-loans-v1';
 export const currencies = [
   'EUR',
   'USD',
@@ -71,19 +72,24 @@ export async function createLedger(
   // Write the records first. A listed ledger must never be missing its book.
   await set(bookKey(ledger.id), saved.book);
   try {
-    await update<Ledger[]>(catalogKey, (old = []) => {
-      const taken = new Set(
-        [...reserved, ...old.map((l) => l.name)].map((x) => x.toLowerCase()),
-      );
-      for (let i = 2; taken.has(ledger.name.toLowerCase()); i++)
-        ledger.name = saved.name.slice(0, 60) + ' (' + i + ')';
-      return [...old, ledger];
-    });
+    await listRestored(ledger, reserved);
   } catch (error) {
     await del(bookKey(ledger.id));
     throw error;
   }
   return ledger;
+}
+// Give the ledger a free name and add it to the list.
+export async function listRestored(ledger: Ledger, reserved: string[]) {
+  const {name} = ledger;
+  await update<Ledger[]>(catalogKey, (old = []) => {
+    const taken = new Set(
+      [...reserved, ...old.map((l) => l.name)].map((x) => x.toLowerCase()),
+    );
+    for (let i = 2; taken.has(ledger.name.toLowerCase()); i++)
+      ledger.name = name.slice(0, 60) + ' (' + i + ')';
+    return [...old, ledger];
+  });
 }
 export async function renameLedger(
   id: string,
@@ -110,16 +116,27 @@ export async function deleteLedger(id: string) {
   );
   await del(bookKey(id));
 }
-const algorithm = {name: 'ECDSA', namedCurve: 'P-256'};
-const signing = {name: 'ECDSA', hash: 'SHA-256'};
-const encode = (value: ArrayBuffer) =>
+export const algorithm = {name: 'ECDSA', namedCurve: 'P-256'};
+export const signing = {name: 'ECDSA', hash: 'SHA-256'};
+export const encode = (value: ArrayBuffer) =>
   btoa(String.fromCharCode(...new Uint8Array(value)));
-const bytes = (text: string) =>
+export const bytes = (text: string) =>
   Uint8Array.from(atob(text), (c) => c.charCodeAt(0));
-export interface Device {
-  key: CryptoKey;
-  publicKey: string;
+// A chain of keys. Each one signed the next, starting with a key that already
+// took part in a loan. It lets a restored browser act for the lost one.
+export interface Handover {
+  from: string;
+  links: {to: string; signature: string}[];
 }
+export const maxLinks = 8;
+export interface Device {
+  // Missing when a backup was restored to read only.
+  key?: CryptoKey;
+  publicKey: string;
+  via?: Handover;
+}
+// The key that a person's loans know them by.
+export const identity = (d: Device) => d.via?.from ?? d.publicKey;
 export async function device(): Promise<Device> {
   let pair = await get<CryptoKeyPair>(keyName);
   if (!pair) {
@@ -135,6 +152,70 @@ export async function device(): Promise<Device> {
     key: pair.privateKey,
     publicKey: encode(await crypto.subtle.exportKey('raw', pair.publicKey)),
   };
+}
+export async function recovered() {
+  return (await get<Device[]>(recoveredName)) ?? [];
+}
+export async function identities(): Promise<Device[]> {
+  return [await device(), ...(await recovered())];
+}
+// Keep a working key over a restored one, and any key over none.
+export async function addRecovered(devices: Device[]) {
+  const own = (await device()).publicKey;
+  await update<Device[]>(recoveredName, (old = []) => {
+    const kept = new Map(old.map((d) => [identity(d), d]));
+    for (const d of devices) {
+      const id = identity(d);
+      if (id !== own && !kept.get(id)?.key) kept.set(id, d);
+    }
+    return [...kept.values()];
+  });
+}
+export const publicKeyOf = (raw: string) =>
+  crypto.subtle.importKey('raw', bytes(raw), algorithm, true, ['verify']);
+const handoverMessage = (from: string, to: string) =>
+  new TextEncoder().encode(
+    JSON.stringify(['klikeraj-loan-handover-v1', from, to]),
+  );
+export async function handOver(d: Device, to: string): Promise<Handover> {
+  const links = d.via?.links ?? [];
+  if (!d.key || links.length >= maxLinks) throw Error();
+  const signature = encode(
+    await crypto.subtle.sign(signing, d.key, handoverMessage(d.publicKey, to)),
+  );
+  return {from: identity(d), links: [...links, {to, signature}]};
+}
+export async function verifyHandover(
+  input: Handover,
+  end: string,
+): Promise<Handover> {
+  if (
+    typeof input?.from !== 'string' ||
+    !Array.isArray(input.links) ||
+    !input.links.length ||
+    input.links.length > maxLinks
+  )
+    throw Error();
+  const via: Handover = {from: input.from, links: []};
+  let from = input.from;
+  for (const {to, signature} of input.links) {
+    if (typeof to !== 'string' || typeof signature !== 'string') throw Error();
+    const key = await publicKeyOf(from);
+    if (
+      encode(await crypto.subtle.exportKey('raw', key)) !== from ||
+      !(await crypto.subtle.verify(
+        signing,
+        key,
+        bytes(signature),
+        handoverMessage(from, to),
+      ))
+    )
+      throw Error();
+    via.links.push({to, signature});
+    from = to;
+  }
+  if (from !== end) throw Error();
+  return via;
 }
 export function deviceCode(key: string) {
   return key.slice(2, 14).match(/.{4}/g)?.join(' ');
@@ -163,6 +244,7 @@ interface Entry {
   at: string;
   by: string;
   signature: string;
+  via?: Handover;
 }
 export interface Receipt extends Terms {
   format: 'klikeraj-loan-v1';
@@ -177,11 +259,15 @@ export function euros(input: string) {
   if (!amount) throw Error();
   return amount;
 }
+const actorOf = (e?: Entry) => e?.via?.from ?? e?.by;
 export function role(r: Receipt, key: string) {
-  if (r.events[0]?.by === key) return 'Borrower';
-  if (r.events[1]?.by === key) return 'Lender';
+  if (actorOf(r.events[0]) === key) return 'Borrower';
+  if (actorOf(r.events[1]) === key) return 'Lender';
   return undefined;
 }
+// The key to use for a loan: the one already in it, otherwise this browser's.
+export const actingAs = (r: Receipt, all: Device[]) =>
+  all.find((d) => role(r, identity(d))) ?? all[0];
 export function choices(r: Receipt, key: string): readonly Step[] {
   const last = r.events.at(-1)?.action ?? 'start';
   const actor = role(r, key);
@@ -190,7 +276,17 @@ export function choices(r: Receipt, key: string): readonly Step[] {
   const needed = ['approve', 'returned'].includes(last) ? 'Lender' : 'Borrower';
   return actor === needed ? flow[last] : [];
 }
-function message(r: Receipt, action: Step, at: string, by: string) {
+// Steps without a handover must keep producing the original bytes, or every
+// signature made before backups existed would stop matching.
+const signed = (via?: Handover) =>
+  via ? [[via.from, via.links.map((x) => [x.to, x.signature])]] : [];
+function message(
+  r: Receipt,
+  action: Step,
+  at: string,
+  by: string,
+  via?: Handover,
+) {
   return new TextEncoder().encode(
     JSON.stringify([
       r.format,
@@ -200,10 +296,17 @@ function message(r: Receipt, action: Step, at: string, by: string) {
       r.subject,
       r.cents,
       r.due,
-      r.events.map((x) => [x.action, x.at, x.by, x.signature]),
+      r.events.map((x) => [
+        x.action,
+        x.at,
+        x.by,
+        x.signature,
+        ...signed(x.via),
+      ]),
       action,
       at,
       by,
+      ...signed(via),
     ]),
   );
 }
@@ -241,13 +344,14 @@ function validate(r: Receipt) {
 }
 export async function sign(r: Receipt, action: Step, d: Device) {
   validate(r);
-  if (!choices(r, d.publicKey).includes(action)) throw Error();
+  if (!d.key || !choices(r, identity(d)).includes(action)) throw Error();
   const at = new Date().toISOString();
   const by = d.publicKey;
   const signature = encode(
-    await crypto.subtle.sign(signing, d.key, message(r, action, at, by)),
+    await crypto.subtle.sign(signing, d.key, message(r, action, at, by, d.via)),
   );
-  return {...r, events: [...r.events, {action, at, by, signature}]};
+  const entry = {action, at, by, signature, ...(d.via && {via: d.via})};
+  return {...r, events: [...r.events, entry]};
 }
 export async function verifyReceipt(raw: string): Promise<Receipt> {
   if (raw.length > 16000) throw Error();
@@ -265,33 +369,28 @@ export async function verifyReceipt(raw: string): Promise<Receipt> {
     due,
     events: [],
   };
-  for (const {action, at, by, signature} of input.events) {
+  for (const {action, at, by, signature, via: claimed} of input.events) {
     if (
       typeof by !== 'string' ||
       typeof signature !== 'string' ||
       typeof at !== 'string' ||
-      new Date(at).toISOString() !== at ||
-      !choices(r, by).includes(action)
+      new Date(at).toISOString() !== at
     )
       throw Error();
-    const key = await crypto.subtle.importKey(
-      'raw',
-      bytes(by),
-      algorithm,
-      true,
-      ['verify'],
-    );
+    const via = claimed && (await verifyHandover(claimed, by));
+    if (!choices(r, via?.from ?? by).includes(action)) throw Error();
+    const key = await publicKeyOf(by);
     if (
       encode(await crypto.subtle.exportKey('raw', key)) !== by ||
       !(await crypto.subtle.verify(
         signing,
         key,
         bytes(signature),
-        message(r, action, at, by),
+        message(r, action, at, by, via),
       ))
     )
       throw Error();
-    r.events.push({action, at, by, signature});
+    r.events.push({action, at, by, signature, ...(via && {via})});
   }
   return r;
 }
@@ -307,7 +406,7 @@ export function extend(book: Receipt[], r: Receipt, key: string) {
     throw Error();
   return [r, ...book.filter((x) => x.id !== r.id)];
 }
-interface LocalEntry {
+export interface LocalEntry {
   ledger: string;
   record: Receipt;
 }

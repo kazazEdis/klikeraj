@@ -4,11 +4,14 @@ import {localDay, download} from '../model';
 import {TableExport} from '../TableExport';
 import {useUnsaved} from '../unsaved';
 import {keepStorage} from '../persist';
+import {BackupLoans} from './LoanBackup';
 import {
+  actingAs,
   choices,
-  device,
   deviceCode,
   euros,
+  identities,
+  identity,
   readBook,
   record,
   role,
@@ -49,7 +52,9 @@ export default function Loans({
   back: () => void;
 }) {
   const {t, lang} = useLocale();
-  const [me, setMe] = useState<Device>();
+  const [mine, setMine] = useState<Device[]>([]);
+  // New loans always use this browser's own key.
+  const me = mine[0] as Device | undefined;
   const [book, setBook] = useState<Receipt[]>([]);
   const money = !!ledger.currency;
   const [view, change] = useState<'new' | 'import' | 'ledger'>('ledger');
@@ -67,10 +72,10 @@ export default function Loans({
       : r.subject;
   useEffect(() => {
     let live = true;
-    Promise.all([device(), readBook(ledger.id)])
+    Promise.all([identities(), readBook(ledger.id)])
       .then(([d, b]) => {
         if (live) {
-          setMe(d);
+          setMine(d);
           setBook(b);
         }
       })
@@ -105,7 +110,7 @@ export default function Loans({
     }
   }
   async function save(r: Receipt) {
-    const updated = await record(r, me!.publicKey, ledger);
+    const updated = await record(r, identity(actingAs(r, mine)), ledger);
     setBook(updated);
     keepStorage();
     go('ledger');
@@ -139,7 +144,14 @@ export default function Loans({
           {r.events.map((e) => (
             <li key={e.action}>
               {t(status[e.action])} · {new Date(e.at).toLocaleString(lang)}
-              <small>{deviceCode(e.by)}</small>
+              <small>
+                {e.via && (
+                  <>
+                    {t('Continued from a backup')} · {deviceCode(e.via.from)} →{' '}
+                  </>
+                )}
+                {deviceCode(e.by)}
+              </small>
             </li>
           ))}
         </ol>
@@ -316,7 +328,12 @@ export default function Loans({
             )}
             {book.map((r) => {
               const last = r.events.at(-1)!;
-              const next = choices(r, me.publicKey);
+              const acting = actingAs(r, mine);
+              const next = choices(r, identity(acting));
+              // Once a step was taken here, this copy is up to date.
+              const reminder =
+                acting.via &&
+                !(acting.key && r.events.some((e) => e.by === acting.publicKey));
               const body = JSON.stringify(r);
               const file =
                 'klikeraj-' +
@@ -334,7 +351,7 @@ export default function Loans({
                 >
                   <summary>
                     {value(r)} ·{' '}
-                    {role(r, me.publicKey) === 'Borrower'
+                    {role(r, identity(acting)) === 'Borrower'
                       ? r.lender
                       : r.borrower}{' '}
                     · {t(status[last.action])}
@@ -346,8 +363,17 @@ export default function Loans({
                     ) && (
                       <p>{t('Waiting for your friend’s updated record.')}</p>
                     )}
+                  {!!next.length && reminder && (
+                    <p>
+                      {t(
+                        acting.key
+                          ? 'Restored from a backup. Open your friend’s latest file before you take a step.'
+                          : 'Restored to read only. Restore the backup again with its password to take a step.',
+                      )}
+                    </p>
+                  )}
                   <div className="loan-actions">
-                    {next.map((action) => (
+                    {(acting.key ? next : []).map((action) => (
                       <button
                         key={action}
                         className={action === next[0] ? 'primary' : ''}
@@ -356,7 +382,7 @@ export default function Loans({
                             confirm(t(actions[action]) + ' · ' + value(r) + '?')
                           )
                             void run(async () =>
-                              save(await sign(r, action, me)),
+                              save(await sign(r, action, acting)),
                             );
                         }}
                       >
@@ -432,12 +458,13 @@ export default function Loans({
                 ]}
               />
             )}
+            <BackupLoans ledger={ledger} />
           </>
         )}
       </fieldset>
       <small>
         {t(
-          'Files include names, terms and signed history in plain text. Clearing browser data removes your signing key. Export records for reference first.',
+          'Files include names, terms and signed history in plain text. Clearing browser data removes your signing key. Download a backup first.',
         )}
       </small>
     </div>
