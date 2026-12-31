@@ -222,6 +222,10 @@ async function run(account: string) {
             !(error instanceof Error && error.message === 'Changed')
           )
             throw error;
+          // Two devices that wait equally long would collide again.
+          await new Promise((resolve) =>
+            setTimeout(resolve, 200 + Math.random() * 800 * (attempt + 1)),
+          );
         }
       }
     }, true);

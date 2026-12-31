@@ -8,9 +8,9 @@ import {
   type Tool,
 } from '../equipment/register';
 import {openState, readPhoto, save, snapshots} from '../equipment/storage';
-import type {Drive, File} from './drive';
 import {readState, syncLedgers} from './ledgers';
 import {clearInventories, syncInventories} from './inventories';
+import {SimulatedDrive} from './simulated';
 
 const store = vi.hoisted(() => ({db: new Map<string, any>()}));
 vi.mock('idb-keyval', () => {
@@ -41,59 +41,18 @@ vi.mock('idb-keyval', () => {
       void store.db.set(at(undefined, k), fn(store.db.get(at(undefined, k)))),
   };
 });
-class FakeDrive implements Drive {
-  files = new Map<string, File & {body: Blob}>();
-  count = 0;
-  uploads = 0;
-  before?: () => Promise<void>;
-  async list() {
-    return [...this.files.values()].map(({body: _, ...x}) => ({...x}));
-  }
-  async folder() {
-    return (
-      await this.upload({
-        ...{name: '', folder: '', kind: 'folder', ledger: ''},
-        body: new Blob(),
-      })
-    ).id;
-  }
-  async download(id: string) {
-    return this.files.get(id)!.body;
-  }
-  async sum(id: string) {
-    const hook = this.before;
-    this.before = undefined;
-    await hook?.();
-    return this.files.get(id)!.sum;
-  }
-  async upload(file: Parameters<Drive['upload']>[0]) {
-    this.uploads++;
-    const id = file.id ?? 'file' + ++this.count;
-    const sum = 's' + ++this.count;
-    this.files.set(id, {
-      ...{hash: '', trashed: false, deleted: false},
-      ...this.files.get(id),
-      ...file,
-      ...{id, sum},
-    });
-    return {id, sum};
-  }
-  async trash(id: string) {
-    this.files.get(id)!.trashed = true;
-  }
-}
-let drive: FakeDrive;
+let drive: SimulatedDrive;
 let phone: Map<string, any>;
 let laptop: Map<string, any>;
 const on = (device: Map<string, any>) => void (store.db = device);
 async function sync(device: Map<string, any>) {
   on(device);
-  await syncLedgers(drive, 'ana@example.com');
-  return syncInventories(drive);
+  await syncLedgers(drive.connect(), 'ana@example.com');
+  return syncInventories(drive.connect());
 }
 beforeEach(() => {
   vi.useFakeTimers({now: Date.parse('2026-05-01T08:00:00Z')});
-  drive = new FakeDrive();
+  drive = new SimulatedDrive();
   phone = new Map();
   laptop = new Map();
   on(phone);
@@ -207,6 +166,24 @@ test('an upload that was overtaken is merged, not lost', async () => {
   expect(await view(laptop)).toBe('1 2 3');
 });
 
+test('a handoff saved in the last moment before an upload is kept', async () => {
+  await add(phone, '1');
+  await sync(phone);
+  await sync(laptop);
+  await add(phone, '2');
+  await lend(laptop, '1', 'Ana');
+  drive.during = async () => {
+    await sync(laptop);
+    on(phone);
+  };
+  await expect(sync(phone)).rejects.toThrow('Changed');
+  expect(drive.refused).toBe(1);
+  await sync(phone);
+  await sync(laptop);
+  expect(await view(phone)).toBe('1:Ana 2');
+  expect(await view(laptop)).toBe('1:Ana 2');
+});
+
 test('a restored backup is not undone, and the other device keeps a recovery point', async () => {
   const old = await add(phone, '1');
   await add(phone, '2');
@@ -266,9 +243,9 @@ test('damaged files and missing photos never replace the local copy', async () =
   photo.trashed = false;
   const file = [...drive.files.values()].find((x) => x.kind === 'inventory')!;
   const good = file.body;
-  Object.assign(file, {body: new Blob(['{}']), sum: 'bad'});
+  await drive.put(file.id, file.name, new Blob(['{}']));
   expect((await sync(phone)).unreadable).toHaveLength(1);
-  Object.assign(file, {body: good, sum: 'good'});
+  await drive.put(file.id, file.name, good);
   await sync(laptop);
   expect(await view(laptop)).toBe('1:Ana 2');
 });

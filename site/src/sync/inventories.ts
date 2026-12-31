@@ -22,9 +22,9 @@ import {
   save,
   validPhoto,
 } from '../equipment/storage';
+import {digest} from './digest';
 import type {Drive, File} from './drive';
 import {
-  digest,
   readState,
   stateKey,
   toBase64,
@@ -128,7 +128,7 @@ export async function syncInventories(drive: Drive) {
       if (!file) throw new Unreadable(key);
       const url =
         'data:image/jpeg;base64,' +
-        (await toBase64(await drive.download(file.id)));
+        (await toBase64(await drive.download(file)));
       if ((await digest(url)) !== hash || !validPhoto(url))
         throw new Unreadable(key);
       photos.set(key, url);
@@ -175,7 +175,7 @@ export async function syncInventories(drive: Drive) {
     const remotes: Remote[] = [];
     try {
       for (const file of files) {
-        const raw = await (await drive.download(file.id)).text();
+        const raw = await (await drive.download(file)).text();
         try {
           remotes.push(parse(raw, id));
         } catch {
@@ -257,6 +257,7 @@ export async function syncInventories(drive: Drive) {
           });
           stored.set(hash, {
             ...file,
+            sha: '',
             hash,
             kind: 'photo',
             ledger: prefix + id,
@@ -265,12 +266,9 @@ export async function syncInventories(drive: Drive) {
           });
         }
         const [main, ...extra] = files;
-        // Another device may have uploaded while this one was working.
-        if (main && (await drive.sum(main.id)) !== sums[0])
-          throw Error('Changed');
         const body = {format, id, name, sheet, placed, ...merged, photos};
         const {sum} = await drive.upload({
-          id: main?.id,
+          old: main,
           name:
             'Klikeraj – ' +
             (name || 'Main inventory').replace(/[\\/]/g, '-') +
