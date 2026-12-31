@@ -29,3 +29,11 @@ Bootstrap estimates use one possible measurable improvement as the unit. First-l
 - A fresh reviewer that saw only the code and the purpose of the change found nothing blocking. Its findings about the shared file were fixed with tests before the merge. One is left: a test photo can stay in the second account's Drive if its save fails.
 - No KPI round ran and no fold was spent. The formal blind critic was not used, because it judges KPI rounds. RSI's phrasing check was not run.
 - `npm run metrics` gave memoryIntegrity 1, initialGzipBytes 65,359 and bilingualPairs 16.
+
+## Wider merge policy · 2026-12-31
+
+- Owner: “resolve all autonomously”, in reply to whether future pull requests, including app code, should merge without them. The reply did not name the rules, so the owner was asked about the pull request itself and answered “You resolve all current and future PRs autonomously using RSI Procedures”.
+- App code, styles, project notes, later decision records and the lock file are no longer reserved for the owner. Files outside the policy's `openPaths` are. Every pull request now also needs an independent review of its exact head.
+- `targetPaths` is empty because the RSI proposal is inactive. RSI's own runner refuses that while a proposal is pending. The adapter allows it and refuses once `.claude/rsi.yml` exists without listed targets.
+- An independent review of the first version found that agent instructions and new config files such as `.npmrc` could merge without the owner. `openPaths` closes that, with tests.
+- No round ran and no fold was spent. RSI's phrasing check was not run.
