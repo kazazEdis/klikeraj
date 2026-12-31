@@ -2,10 +2,10 @@ import {useEffect, useState} from 'react';
 import {get, update} from 'idb-keyval';
 import {useLocale} from '../locale';
 import {TableExport} from '../TableExport';
-import {download, localDay} from '../model';
 import {keepStorage} from '../persist';
 import type {Ledger} from './ledger';
-import {bookKey, pack} from './backup';
+import {bookKey, exportLedger} from './backup';
+import Manage from './Manage';
 
 import {
   types,
@@ -35,9 +35,13 @@ function options(f: Field) {
 export default function Custom({
   ledger,
   back,
+  reserved,
+  renamed,
 }: {
   ledger: Ledger;
   back: () => void;
+  reserved: string[];
+  renamed: (name: string) => void;
 }) {
   const {t} = useLocale();
   const key = bookKey(ledger.id);
@@ -424,16 +428,7 @@ export default function Custom({
                 {t('Edit fields')}
               </button>
               <button
-                onClick={() =>
-                  download(
-                    'ledger-' +
-                      ledger.name.replace(/[^\p{L}\p{N}]+/gu, '-') +
-                      '-' +
-                      localDay() +
-                      '.json',
-                    pack(ledger, book),
-                  )
-                }
+                onClick={() => exportLedger(ledger, book)}
               >
                 {t('Download full backup')}
               </button>
@@ -615,6 +610,10 @@ export default function Custom({
                 ))}
               </>
             )}
+            <Manage
+              {...{ledger, book, reserved, renamed}}
+              removed={back}
+            />
           </>
         ))}
     </div>

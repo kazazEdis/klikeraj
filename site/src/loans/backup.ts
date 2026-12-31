@@ -1,4 +1,4 @@
-import {isObject, oneOf} from '../model';
+import {download, isObject, localDay, oneOf} from '../model';
 import type {Ledger} from './ledger';
 import {
   templates,
@@ -21,6 +21,13 @@ export function pack(ledger: Ledger, book: Book) {
     template: ledger.template,
     book: {...book, salt: book.salt ?? bookKey(ledger.id)},
   });
+}
+export function exportLedger(ledger: Ledger, book: Book) {
+  const name = ledger.name.replace(/[^\p{L}\p{N}]+/gu, '-');
+  download(
+    'ledger-' + name + '-' + localDay() + '.json',
+    pack(ledger, book),
+  );
 }
 const text = (value: unknown, limit = Infinity): value is string =>
   typeof value === 'string' && value.length <= limit;

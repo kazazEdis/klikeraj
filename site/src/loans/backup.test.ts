@@ -1,5 +1,12 @@
 import {beforeEach, expect, test, vi} from 'vitest';
-import {addLedger, listLedgers, restoreLedger, type Ledger} from './ledger';
+import {
+  addLedger,
+  createLedger,
+  deleteLedger,
+  listLedgers,
+  renameLedger,
+  type Ledger,
+} from './ledger';
 import {bookKey, pack, unpack} from './backup';
 import {passcode, preset, revise, type Book} from './workflow';
 
@@ -63,7 +70,7 @@ test('ledgers saved before workflows existed can be backed up', () => {
 test('restoring adds a separate ledger and keeps the original', async () => {
   const original = await addLedger('Tools', '', true);
   db.set(bookKey(original.id), 'untouched');
-  const copy = await restoreLedger(unpack(pack(ledger, sample())), ['Tools (2)']);
+  const copy = await createLedger(unpack(pack(ledger, sample())), ['Tools (2)']);
   expect(copy.name).toBe('Tools (3)');
   expect((await listLedgers()).map((x) => x.name)).toEqual([
     'Tools',
@@ -90,4 +97,21 @@ test('damaged and foreign files are rejected', () => {
   expect(altered((f) => (f.book.entries[0].stage = 'missing'))).toThrow();
   expect(altered((f) => (f.book.fields[1].id = f.book.fields[0].id))).toThrow();
   expect(altered((f) => (f.book.stages[0].next = []))).toThrow();
+});
+test('renaming keeps the ID and rejects names in use', async () => {
+  const a = await addLedger('Tools', '', true);
+  await addLedger('Van', '', true);
+  await expect(renameLedger(a.id, 'van')).rejects.toThrow();
+  await expect(renameLedger(a.id, 'Main', ['main'])).rejects.toThrow();
+  await renameLedger(a.id, ' TOOLS ');
+  expect((await listLedgers())[0]).toMatchObject({id: a.id, name: 'TOOLS'});
+});
+test('deleting removes only the chosen ledger and its records', async () => {
+  const data = unpack(pack(ledger, sample()));
+  const a = await createLedger(data);
+  const b = await createLedger(data);
+  await deleteLedger(a.id);
+  expect(await listLedgers()).toEqual([b]);
+  expect(db.has(bookKey(a.id))).toBe(false);
+  expect(db.has(bookKey(b.id))).toBe(true);
 });

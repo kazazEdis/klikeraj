@@ -1,6 +1,14 @@
 // @vitest-environment node
 import {expect, test} from 'vitest';
-import {preset, revise, validStages, type Book} from './workflow';
+import {
+  preset,
+  revise,
+  templates,
+  validStages,
+  type Book,
+  type Template,
+} from './workflow';
+import hr from '../hr.json';
 const {fields, stages} = preset('Inventory & logistics', (x) => x);
 const book: Book = {revision: 0, fields, stages, entries: []};
 const row = {id: 'a', stage: stages[0].id, values: {name: 'Box'}};
@@ -38,4 +46,19 @@ test('close old versions at the next start even within one millisecond', () => {
   expect(second.history?.[0].label).toBe('Received');
   expect(second.entries[0].label).toBe('Stored');
   expect(second.entries[0].from).not.toBe(first.entries[0].from);
+});
+test('every template is ready to use and translated', () => {
+  for (const type of Object.keys(templates) as Template[]) {
+    if (type === 'Custom') continue;
+    const labels: string[] = [type];
+    const made = preset(type, (x) => {
+      labels.push(x);
+      return x;
+    });
+    const names = made.fields.map((f) => f.name);
+    expect(new Set(names).size).toBe(names.length);
+    expect(made.fields.some((f) => f.required)).toBe(true);
+    expect(validStages(made.stages, [])).toBe(true);
+    expect(labels.filter((x) => !Object.hasOwn(hr, x))).toEqual([]);
+  }
 });

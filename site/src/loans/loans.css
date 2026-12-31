@@ -76,6 +76,9 @@
   text-align: left;
   overflow-wrap: anywhere;
 }
+.ledger-list button {
+  justify-content: start;
+}
 .ledger-list button:hover {
   border-color: var(--ink);
 }
