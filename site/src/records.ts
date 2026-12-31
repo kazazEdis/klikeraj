@@ -23,6 +23,20 @@ function saved(key: string) {
   }
 }
 
+// The inventory saves in its own store and reports it here. Other tabs hear of
+// it too, so that an open inventory never shows an older copy.
+const channel =
+  typeof BroadcastChannel === 'undefined'
+    ? undefined
+    : new BroadcastChannel('klikeraj-saves');
+channel?.addEventListener('message', ({data}) => {
+  if (typeof data === 'string') saved(data);
+});
+export function announce(key: string) {
+  saved(key);
+  channel?.postMessage(key);
+}
+
 export const read = <T>(key: string) => get<T>(key);
 export async function write<T>(key: string, value: T) {
   await set(key, value);

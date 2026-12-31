@@ -88,7 +88,7 @@ export function SyncStatus({
   const status = !online
     ? 'Offline'
     : !signedIn
-      ? 'Sign in to resume sync'
+      ? 'Log in to resume sync'
       : busy
         ? 'Syncing…'
         : error
@@ -145,7 +145,7 @@ export function SyncStatus({
         aria-busy={busy}
       >
         <Icon name={signedIn ? 'reset' : 'sheet'} size={17} />
-        {t(signedIn ? 'Refresh' : 'Sign in')}
+        {t(signedIn ? 'Refresh' : 'Log in')}
       </button>
     </div>
   );

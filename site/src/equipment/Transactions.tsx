@@ -403,7 +403,8 @@ export function Inspect({
           };
           run(async () => {
             const actor =
-              token && (shared || navigator.onLine)
+              // Only a shared sheet records who made the handoff.
+              token && (shared || (data.link && navigator.onLine))
                 ? await identity(token)
                 : undefined;
             const next = [

@@ -45,9 +45,16 @@ export function DriveStatus() {
       {!!drive.unreadable.length && (
         <p role="alert">
           {t(
-            'These ledgers cannot be read in Google Drive. Your copies here are unchanged:',
+            'These records cannot be read in Google Drive. Your copies here are unchanged:',
           )}{' '}
-          {drive.unreadable.join(', ')}
+          {drive.unreadable.map((x) => t(x)).join(', ')}
+        </p>
+      )}
+      {drive.replaced && (
+        <p role="status">
+          {t(
+            'A backup was restored on another device. What was here before is in the inventory under Import & export, Local recovery points.',
+          )}
         </p>
       )}
     </div>

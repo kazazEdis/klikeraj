@@ -86,6 +86,8 @@ export interface State extends Register {
   rows?: import('./history').Version[];
   revision: string;
   link?: Link;
+  // What merging with the user's other devices needs to remember.
+  shared?: import('./branches').Shared;
   dirty: boolean;
 }
 export const empty: State = {revision: '', tools: [], loans: [], dirty: false};
