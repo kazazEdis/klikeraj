@@ -1,7 +1,7 @@
 import type {Template} from './workflow';
 import type {Book} from './workflow';
 import {bookKey} from './backup';
-import {del, get, set, update} from 'idb-keyval';
+import {change, read, remove, write} from '../records';
 
 // Transport is user-controlled. Each event signs the complete preceding
 // history and the original terms. A device key proves continuity, not identity.
@@ -29,7 +29,7 @@ export interface Ledger {
 }
 const catalogKey = 'klikeraj-ledger-list-v1';
 export async function listLedgers() {
-  return (await get<Ledger[]>(catalogKey)) ?? [];
+  return (await read<Ledger[]>(catalogKey)) ?? [];
 }
 export async function addLedger(
   name: string,
@@ -50,7 +50,7 @@ export async function addLedger(
     (currency && !currencies.includes(currency))
   )
     throw Error();
-  await update<Ledger[]>(catalogKey, (old = []) => {
+  await change<Ledger[]>(catalogKey, (old = []) => {
     if (old.some((l) => l.name.toLowerCase() === ledger.name.toLowerCase()))
       throw Error();
     return [...old, ledger];
@@ -70,11 +70,11 @@ export async function createLedger(
     id: crypto.randomUUID(),
   };
   // Write the records first. A listed ledger must never be missing its book.
-  await set(bookKey(ledger.id), saved.book);
+  await write(bookKey(ledger.id), saved.book);
   try {
     await listRestored(ledger, reserved);
   } catch (error) {
-    await del(bookKey(ledger.id));
+    await remove(bookKey(ledger.id));
     throw error;
   }
   return ledger;
@@ -82,7 +82,7 @@ export async function createLedger(
 // Give the ledger a free name and add it to the list.
 export async function listRestored(ledger: Ledger, reserved: string[]) {
   const {name} = ledger;
-  await update<Ledger[]>(catalogKey, (old = []) => {
+  await change<Ledger[]>(catalogKey, (old = []) => {
     const taken = new Set(
       [...reserved, ...old.map((l) => l.name)].map((x) => x.toLowerCase()),
     );
@@ -99,7 +99,7 @@ export async function renameLedger(
   const next = name.trim();
   const same = (x: string) => x.toLowerCase() === next.toLowerCase();
   if (!next || next.length > 70 || reserved.some(same)) throw Error();
-  await update<Ledger[]>(catalogKey, (old = []) => {
+  await change<Ledger[]>(catalogKey, (old = []) => {
     if (
       !old.some((l) => l.id === id) ||
       old.some((l) => l.id !== id && same(l.name))
@@ -111,10 +111,10 @@ export async function renameLedger(
 // Remove the list entry first. If the second step fails, the leftover book is
 // hidden rather than leaving a listed ledger without its records.
 export async function deleteLedger(id: string) {
-  await update<Ledger[]>(catalogKey, (old = []) =>
+  await change<Ledger[]>(catalogKey, (old = []) =>
     old.filter((l) => l.id !== id),
   );
-  await del(bookKey(id));
+  await remove(bookKey(id));
 }
 export const algorithm = {name: 'ECDSA', namedCurve: 'P-256'};
 export const signing = {name: 'ECDSA', hash: 'SHA-256'};
@@ -138,14 +138,14 @@ export interface Device {
 // The key that a person's loans know them by.
 export const identity = (d: Device) => d.via?.from ?? d.publicKey;
 export async function device(): Promise<Device> {
-  let pair = await get<CryptoKeyPair>(keyName);
+  let pair = await read<CryptoKeyPair>(keyName);
   if (!pair) {
     const fresh = (await crypto.subtle.generateKey(algorithm, false, [
       'sign',
       'verify',
     ])) as CryptoKeyPair;
-    await update<CryptoKeyPair>(keyName, (old) => old ?? fresh);
-    pair = await get<CryptoKeyPair>(keyName);
+    await change<CryptoKeyPair>(keyName, (old) => old ?? fresh);
+    pair = await read<CryptoKeyPair>(keyName);
   }
   if (!pair) throw Error();
   return {
@@ -154,7 +154,7 @@ export async function device(): Promise<Device> {
   };
 }
 export async function recovered() {
-  return (await get<Device[]>(recoveredName)) ?? [];
+  return (await read<Device[]>(recoveredName)) ?? [];
 }
 export async function identities(): Promise<Device[]> {
   return [await device(), ...(await recovered())];
@@ -162,7 +162,7 @@ export async function identities(): Promise<Device[]> {
 // Keep a working key over a restored one, and any key over none.
 export async function addRecovered(devices: Device[]) {
   const own = (await device()).publicKey;
-  await update<Device[]>(recoveredName, (old = []) => {
+  await change<Device[]>(recoveredName, (old = []) => {
     const kept = new Map(old.map((d) => [identity(d), d]));
     for (const d of devices) {
       const id = identity(d);
@@ -411,13 +411,13 @@ export interface LocalEntry {
   record: Receipt;
 }
 export async function readBook(id: string) {
-  return ((await get<LocalEntry[]>(bookName)) ?? [])
+  return ((await read<LocalEntry[]>(bookName)) ?? [])
     .filter((row) => row.ledger === id)
     .map((row) => row.record);
 }
 export async function record(r: Receipt, key: string, ledger: Ledger) {
   if (ledger.currency !== (r.cents ? r.subject : '')) throw Error();
-  await update<LocalEntry[]>(bookName, (book = []) => {
+  await change<LocalEntry[]>(bookName, (book = []) => {
     const old = book.find((x) => x.record.id === r.id);
     if (old && old.ledger !== ledger.id) throw Error();
     extend(old ? [old.record] : [], r, key);

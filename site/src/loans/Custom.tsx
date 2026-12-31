@@ -1,5 +1,5 @@
 import {useEffect, useState} from 'react';
-import {get, update} from 'idb-keyval';
+import {change as store, read} from '../records';
 import {useLocale} from '../locale';
 import Icon from '../Icon';
 import {TableExport} from '../TableExport';
@@ -71,7 +71,7 @@ export default function Custom({
   const storageError =
     'Could not save. Check browser storage or reopen the ledger for the latest changes.';
   useEffect(() => {
-    get<Book>(key)
+    read<Book>(key)
       .then((value) => {
         set(value ?? {revision: 0, fields: [], entries: []});
         if (!value) {
@@ -87,7 +87,7 @@ export default function Custom({
     keep(undefined);
     const saved = {...next, revision: next.revision + 1};
     try {
-      await update<Book>(key, (prev) => {
+      await store<Book>(key, (prev) => {
         if ((prev?.revision ?? 0) !== next.revision) throw Error();
         return saved;
       });

@@ -17,6 +17,7 @@ import {
   colors,
   uid,
 } from './model';
+import {readCounters, writeCounters} from './records';
 import {Editor, Boards, History, Files, Settings} from './Panels';
 import './App.css';
 import Boundary from './Boundary';
@@ -36,7 +37,7 @@ const Loans = lazy(() => import('./loans/Ledgers'));
 const Equipment = lazy(() => import('./equipment/Equipment'));
 function load(): {raw?: string | null; data: Workspace; blocked?: boolean} {
   try {
-    const raw = localStorage.getItem(key);
+    const raw = readCounters();
     return {raw, data: raw === null ? initial() : validate(JSON.parse(raw))};
   } catch {
     return {data: initial(), blocked: true};
@@ -299,7 +300,7 @@ export default function App() {
   function adopt() {
     if (start.blocked || unsaved.current) return;
     try {
-      const latest = localStorage.getItem(key);
+      const latest = readCounters();
       if (latest === null || latest === raw.current) return;
       const next = validate(JSON.parse(latest));
       const own = current.current.active;
@@ -323,14 +324,13 @@ export default function App() {
       return;
     }
     try {
-      if (localStorage.getItem(key) !== raw.current) {
+      const json = JSON.stringify(next);
+      if (!writeCounters(raw.current, json)) {
         warn(
           'Another tab changed these counters. Export your work and reload to continue saving.',
         );
         return;
       }
-      const json = JSON.stringify(next);
-      localStorage.setItem(key, json);
       raw.current = json;
       unsaved.current = false;
       warn('');
