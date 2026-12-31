@@ -6,7 +6,7 @@ import {addressOf, fileAt} from './access';
 import {movedTo} from './DrivePanels';
 import {inventoryId} from './inventories';
 import {client, configured, loadGoogle, signIn} from './google';
-import {undo, move, openAt, sharedFiles, stopSharing} from './moves';
+import {move, openAt, sharedFiles, stopSharing} from './moves';
 import type {State} from './register';
 import {backup, readState} from './storage';
 import type {Actions} from './Transactions';
@@ -158,13 +158,7 @@ export function ShareFile(props: Actions & Session & {name: string}) {
     if (sheet && !confirm(t('Move this inventory from the sheet to a file?')))
       return;
     await settled(data);
-    const next: State = await move(token, data, 'file', props.name);
-    try {
-      await commit(next);
-    } catch (e) {
-      await undo(token, data.link, next.link);
-      throw e;
-    }
+    await move(token, data, 'file', commit, props.name);
   }
   return (
     <>
@@ -289,16 +283,6 @@ export function SharedFile({
       </>
     );
   if (!link) return null;
-  // The old file stays closed only if this browser keeps the result.
-  async function close(leave: () => Promise<State>) {
-    const next = await leave();
-    try {
-      await commit(next);
-    } catch (e) {
-      await undo(token, link);
-      throw e;
-    }
-  }
   return (
     <>
       <p>
@@ -316,7 +300,7 @@ export function SharedFile({
       <small>
         {t('Last transfer')} · {new Date(link.synced).toLocaleString(lang)}
       </small>
-      {data.dirty && (
+      {moved === undefined && (
         <Open
           {...props}
           address={addressOf(link)}
@@ -338,7 +322,7 @@ export function SharedFile({
                 )
                   return;
                 await settled(data);
-                await close(() => move(token, data));
+                await move(token, data, undefined, commit);
               },
               moveFailed,
               fileTexts,
@@ -361,7 +345,7 @@ export function SharedFile({
               )
                 return;
               await settled(data, true);
-              await close(() => stopSharing(token, data));
+              await stopSharing(token, data, commit);
             },
             moveFailed,
             fileTexts,

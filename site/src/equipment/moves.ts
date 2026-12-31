@@ -23,7 +23,7 @@ async function alone(token: string, link: Resources) {
 }
 async function leaving(token: string, data: State) {
   const {link} = data;
-  if (!link) return async () => {};
+  if (!link) return async () => undefined;
   const store = storeOf(link);
   await alone(token, link);
   let {version} = link;
@@ -34,29 +34,35 @@ async function leaving(token: string, data: State) {
     if (now.link.count !== link.count) throw Error('Conflict');
     ({version} = now.link);
   }
-  // From here on nobody can save in an old file. Sheets have no such mark.
   return async () => {
-    if (link.place) await retire(token, link.id, true);
-    const now = link.place
-      ? (await head(token, link.id)).sum
-      : await store.version(token, link.id);
-    if (now !== version) throw Error('Conflict');
+    if (!link.place) {
+      if ((await store.version(token, link.id)) !== version)
+        throw Error('Conflict');
+      return;
+    }
+    // From here on nobody can save in the old file. Sheets have no such mark.
+    if ((await head(token, link.id)).retired) throw Error('Moved');
+    await retire(token, link.id, true);
+    const reopen = () => retire(token, link.id, false).catch(() => {});
+    const now = await head(token, link.id).catch(async (e) => {
+      await reopen();
+      throw e;
+    });
+    if (now.sum === version) return reopen;
+    await reopen();
+    throw Error('Conflict');
   };
 }
-// Takes back a move that did not finish. Nobody knows the new file yet. A new
-// sheet is left for its owner.
-export async function undo(token: string, old?: Link, link?: Link) {
-  if (old?.place) await retire(token, old.id, false).catch(() => {});
-  if (link?.place)
-    for (const id of [link.id, link.folder])
-      await erase(token, id).catch(() => {});
-}
+type Keep = (next: State) => Promise<unknown>;
 // Copies the inventory to a new place. The old one stays as it is, but an old
-// file is closed. The result still has to be saved in this browser.
+// file is closed. `keep` saves the result in this browser. If anything fails,
+// the old file opens again, and the new one, which nobody knows yet, goes. A
+// new sheet is left for its owner.
 export async function move(
   token: string,
   data: State,
-  place?: 'file',
+  place: 'file' | undefined,
+  keep: Keep,
   name?: string,
 ): Promise<State> {
   const close = await leaving(token, data);
@@ -64,30 +70,40 @@ export async function move(
     ...data,
     link: undefined,
   });
+  let reopen;
   try {
     if (place && name)
       await change(token, link.id, {name: title + name + ending});
-    await close();
+    reopen = await close();
+    const next = {...data, link, dirty: false};
+    await keep(next);
+    return next;
   } catch (e) {
-    await undo(token, data.link, link);
+    await reopen?.();
+    if (place)
+      for (const id of [link.id, link.folder])
+        await erase(token, id).catch(() => {});
     throw e;
   }
-  return {...data, link, dirty: false};
 }
 // Back to the owner's personal sync, which merges and needs no shared place.
-export async function stopSharing(token: string, data: State): Promise<State> {
+export async function stopSharing(
+  token: string,
+  data: State,
+  keep: Keep,
+): Promise<State> {
   const {link} = data;
-  // Another browser may have closed the file already.
-  if (!link?.place || !(await head(token, link.id)).retired) {
-    const close = await leaving(token, data);
-    try {
-      await close();
-    } catch (e) {
-      await undo(token, link);
-      throw e;
-    }
+  const next = {...data, link: undefined, dirty: true};
+  // Another browser may have closed the file already. Then it stays closed.
+  const closed = link?.place && (await head(token, link.id)).retired;
+  const reopen = closed ? undefined : await (await leaving(token, data))();
+  try {
+    await keep(next);
+  } catch (e) {
+    await reopen?.();
+    throw e;
   }
-  return {...data, link: undefined, dirty: true};
+  return next;
 }
 
 type Remote = Awaited<ReturnType<ReturnType<typeof storeOf>['pull']>>;

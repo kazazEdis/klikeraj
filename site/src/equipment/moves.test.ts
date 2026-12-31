@@ -1,8 +1,9 @@
 import {beforeEach, expect, test, vi} from 'vitest';
 import {addressOf, fileAt, invite, revoke} from './access';
-import {erase} from './file';
+import {erase, retire} from './file';
 import {upgrade, project} from './history';
-import {catchUp, move, openAt, sharedFiles, stopSharing, undo} from './moves';
+import * as moves from './moves';
+import {catchUp, openAt, sharedFiles} from './moves';
 import {
   empty,
   handoff,
@@ -50,6 +51,16 @@ vi.stubGlobal(
   },
 );
 const token = 'owner';
+const kept = async () => {};
+const move = (
+  who: string,
+  data: State,
+  place?: 'file',
+  name?: string,
+  keep: () => Promise<void> = kept,
+) => moves.move(who, data, place, keep, name);
+const stopSharing = (who: string, data: State, keep = kept) =>
+  moves.stopSharing(who, data, keep);
 const guest = 'ana@example.com';
 let clock = Date.parse('2027-01-02T08:00:00Z');
 function lend<T extends State>(from: T, tag: string, person: string): T {
@@ -104,19 +115,26 @@ test('nobody can save in a file that the inventory left', async () => {
   const shared = await move(token, own, 'file');
   const link = shared.link!;
   const other = await pending(shared, '1');
-  for (const leave of [stopSharing, move]) {
-    await leave(token, shared);
-    await expect(storeOf(link).publish(token, other)).rejects.toThrow('Moved');
-    await expect(openAt(token, empty, addressOf(link))).rejects.toThrow(
-      'Moved',
-    );
-    await expect(move(token, shared)).rejects.toThrow('Moved');
-    expect(await sharedFiles(token)).toEqual([]);
-    // The other browser can leave too, with its pending change.
-    expect((await stopSharing(token, other)).dirty).toBe(true);
-    // The browser could not save the result.
-    await undo(token, link);
-  }
+  const full = async () => {
+    throw Error('Full');
+  };
+  const before = file.files.size;
+  // This browser could not save the result, so the file stays in use.
+  await expect(stopSharing(token, shared, full)).rejects.toThrow('Full');
+  await expect(move(token, shared, 'file', undefined, full)).rejects.toThrow(
+    'Full',
+  );
+  expect(file.files.size).toBe(before);
+  expect(await sharedFiles(token)).toHaveLength(1);
+  await stopSharing(token, shared);
+  // Another browser can leave too. If it fails, the file stays closed.
+  await expect(stopSharing(token, other, full)).rejects.toThrow('Full');
+  await expect(storeOf(link).publish(token, other)).rejects.toThrow('Moved');
+  await expect(openAt(token, empty, addressOf(link))).rejects.toThrow('Moved');
+  await expect(move(token, shared)).rejects.toThrow('Moved');
+  expect(await sharedFiles(token)).toEqual([]);
+  expect((await stopSharing(token, other)).dirty).toBe(true);
+  await retire(token, link.id, false);
   // A handoff arrives just before the file closes.
   const plain = globalThis.fetch;
   let late = true;
