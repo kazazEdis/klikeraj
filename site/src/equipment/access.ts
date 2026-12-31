@@ -15,6 +15,14 @@ export function sheetId(input: string) {
   return id;
 }
 
+// How the owner's devices tell each other where an inventory is kept. Sheets
+// were first, so they are named by their ID alone.
+const prefix = 'file:';
+export const addressOf = (link?: Pick<Link, 'id' | 'place'>) =>
+  link ? (link.place ? prefix : '') + link.id : '';
+export const fileAt = (address = '') =>
+  address.startsWith(prefix) ? address.slice(prefix.length) : '';
+
 const drive = 'https://www.googleapis.com/drive/v3/files/';
 export type Resources = Pick<Link, 'id' | 'folder' | 'place'>;
 export type Resource = 'id' | 'folder';

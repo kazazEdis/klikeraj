@@ -14,6 +14,8 @@ export class SimulatedSheet {
   // The next batch is saved, but its answer gets lost.
   lost = false;
   revoked = false;
+  // People with access to the sheet.
+  members: string[] = [];
   private count = 0;
 
   constructor() {
@@ -93,6 +95,12 @@ export class SimulatedSheet {
         }),
       });
     }
+    if (pathname.endsWith('/permissions'))
+      return Response.json({
+        permissions: this.members.map((emailAddress) => ({
+          ...{id: emailAddress, emailAddress, type: 'user', role: 'writer'},
+        })),
+      });
     if (method === 'POST') return Response.json({id: this.id('folder')});
     if (searchParams.get('fields') === 'version')
       return Response.json({version: String(this.version)});

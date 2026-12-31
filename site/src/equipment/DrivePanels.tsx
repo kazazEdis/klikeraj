@@ -2,6 +2,7 @@ import {useLocale} from '../locale';
 import type {KnownInventory} from '../sync/inventories';
 import {conflicts, decide, fresh, type Shared} from './branches';
 import {project, type Version} from './history';
+import {fileAt} from './access';
 import type {State} from './register';
 import '../sync/account.css';
 
@@ -23,13 +24,19 @@ export function Placement({
     <div role="status" className="drive-status">
       <span>
         {t(
-          known.sheet
-            ? 'On another device you keep this inventory in a Google Sheet. Load the sheet here to see the same items.'
-            : 'On another device you moved this inventory to your Google Drive. Move it here too, or this browser will keep using the old sheet.',
+          fileAt(known.sheet)
+            ? 'On another device you share this inventory through a file in Google Drive. Open it here to see the same items.'
+            : known.sheet
+              ? 'On another device you keep this inventory in a Google Sheet. Load the sheet here to see the same items.'
+              : fileAt(link)
+                ? 'On another device you stopped sharing this inventory. Stop sharing it here too, or this browser will keep using the shared file.'
+                : 'On another device you moved this inventory to your Google Drive. Move it here too, or this browser will keep using the old sheet.',
         )}
       </span>
       <div className="loan-actions">
-        <button onClick={open}>{t('Google Sheets')}</button>
+        <button onClick={open}>
+          {t(fileAt(known.sheet || link) ? 'Google Drive' : 'Google Sheets')}
+        </button>
       </div>
     </div>
   );

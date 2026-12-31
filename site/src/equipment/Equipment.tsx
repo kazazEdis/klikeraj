@@ -12,7 +12,10 @@ import {Overview} from './Overview';
 import Team, {pausedNote} from './Team';
 import {AccessPanel} from './AccessPanel';
 import {Labels, Scanner, Report, Directory, decodeTag} from './Field';
+import {addressOf, fileAt} from './access';
+import {catchUp, fileOffered} from './moves';
 import {storeOf} from './shared';
+import {ShareFile, SharedFile} from './SharedFile';
 import {client, configured, loadGoogle, signIn} from './google';
 import {sessionRejected, sheetMissing} from './session';
 import {pauseInventory} from '../login';
@@ -48,6 +51,8 @@ type Panel =
       tool?: undefined;
     }
   | {title: 'History' | 'Edit item' | 'Check out' | 'Return'; tool: Tool};
+const fileChanged =
+  'A coworker changed the same item. Check the latest status, and merge or back up your changes.';
 const filters = [
   'All items',
   'Available',
@@ -183,6 +188,12 @@ function PersonalEquipment({
   const locked = useRef(false);
   const sheet = useSheetCheck(token, data?.link);
   const [notice, notify] = useState('');
+  // Takes over what coworkers saved, and keeps the owner's pending changes.
+  async function newest(from: State, link: NonNullable<State['link']>) {
+    const result = await catchUp(token, {...from, link});
+    if (!result) throw Error('Conflict');
+    return save(from, result.state, result.photos);
+  }
   async function refresh(
     background = false,
     button?: EventTarget,
@@ -203,7 +214,10 @@ function PersonalEquipment({
       await storeOf(link).check?.(token, link);
       const changed = (await sheet.read(button)) !== link.version;
       let next = snapshot;
-      if (changed) {
+      if (changed && link.place && snapshot.dirty) {
+        next = await newest(snapshot, link);
+        set(next);
+      } else if (changed) {
         const remote = await storeOf(link).pull(
           token,
           link.id,
@@ -223,7 +237,20 @@ function PersonalEquipment({
         set(next);
       }
       if (next.dirty) {
-        const updated = await storeOf(link).publish(token, next);
+        const updated = await (async () => {
+          for (let attempt = 1; ; attempt++) {
+            try {
+              return await storeOf(link).publish(token, next);
+            } catch (e) {
+              const again =
+                link.place && attempt < 4 && e instanceof Error && next.link;
+              if (!again || e.message !== 'Conflict') throw e;
+              next = await newest(next, next.link!);
+              set(next);
+              if (!next.dirty) return next.link!;
+            }
+          }
+        })();
         next = await save(next, {...next, link: updated, dirty: false});
         set(next);
       } else if (background && !changed) {
@@ -243,15 +270,13 @@ function PersonalEquipment({
         expire();
         return;
       }
-      if (
-        reason === '404' &&
-        (await sheetMissing(token, link.id)) &&
-        refuse()
-      )
+      if (reason === '404' && (await sheetMissing(token, link.id)) && refuse())
         return;
       setSyncError(
         reason === 'Conflict'
-          ? 'The sheet changed. Back up your work and load the latest sheet.'
+          ? link.place
+            ? fileChanged
+            : 'The sheet changed. Back up your work and load the latest sheet.'
           : reason === 'Paused'
             ? pausedNote
             : 'Sync paused. Check your connection or sign in again.',
@@ -298,6 +323,18 @@ function PersonalEquipment({
             'Google denied access. Select the file in Drive and check that Sheets and Drive APIs are enabled.',
           '404':
             'File not available. Check the account and choose the spreadsheet in Google Drive.',
+          'Still shared':
+            'Remove employee access in Share first. Coworkers could otherwise keep saving in the old place. Invite them again after the move.',
+          Paused: pausedNote,
+          ...(data?.link?.place && {
+            Conflict: fileChanged,
+            Layout:
+              'Cannot read the shared inventory file. Nothing was replaced.',
+            '403':
+              'Google denied access. Check the account you logged in with.',
+            '404':
+              'The shared file is not available. Check the account you logged in with.',
+          }),
           'Invalid URL': 'Paste a Google Sheets link or spreadsheet ID.',
           Layout:
             'Cannot read this Inventory tab. Check the headers or create a private spreadsheet. No existing tab was replaced.',
@@ -403,6 +440,9 @@ function PersonalEquipment({
         .includes(search.trim().toLocaleLowerCase(lang)),
   );
   const tool = panel?.tool;
+  const suggested = drive.inventories[inventoryId]?.sheet;
+  // Shared through a file, here or on the owner's other device.
+  const inFile = data.link ? !!data.link.place : !!fileAt(suggested);
   const last = new Map(data.loans.map((l) => [l.tag, l]));
   return (
     <div className="equipment">
@@ -430,13 +470,13 @@ function PersonalEquipment({
                 <Icon name="export" />
                 {t('Import & export')}
               </button>
-              {(data.link || !drive.account) && (
+              {(data.link || !drive.account || inFile) && (
                 <button
                   disabled={syncing}
                   onClick={() => show({title: 'Google Sheets'})}
                 >
                   <Icon name="sheet" />
-                  {t('Google Sheets')}
+                  {t(inFile ? 'Google Drive' : 'Google Sheets')}
                 </button>
               )}
             </>
@@ -483,7 +523,7 @@ function PersonalEquipment({
       {!demo && !data.link && <DriveStatus />}
       {!demo && (
         <Placement
-          link={data.link?.id ?? ''}
+          link={addressOf(data.link)}
           known={drive.inventories[inventoryId]}
           open={() => show({title: 'Google Sheets'})}
         />
@@ -806,7 +846,13 @@ function PersonalEquipment({
             onChange={typing ? unsaved.mark : undefined}
           >
             <div className="row">
-              <h2>{t(panel.title)}</h2>
+              <h2>
+                {t(
+                  panel.title === 'Google Sheets' && inFile
+                    ? 'Google Drive'
+                    : panel.title,
+                )}
+              </h2>
               <button
                 disabled={busy || syncing}
                 onClick={() => unsaved.confirmLeave() && close()}
@@ -882,6 +928,14 @@ function PersonalEquipment({
               {panel.title === 'Share' &&
                 (data.link && token ? (
                   <AccessPanel link={data.link} token={token} run={run} />
+                ) : fileOffered && !data.link && !inFile ? (
+                  <ShareFile {...props} {...{token, setToken, hint}} />
+                ) : inFile ? (
+                  <SharedFile
+                    {...props}
+                    {...{token, setToken, hint, suggested}}
+                    drive={!!drive.account}
+                  />
                 ) : (
                   <>
                     <p>
@@ -913,14 +967,26 @@ function PersonalEquipment({
                       refresh={() => void refresh()}
                     />
                   )}
-                  <Sheets
-                    {...props}
-                    token={token}
-                    setToken={setToken}
-                    hint={hint}
-                    drive={!!drive.account}
-                    suggested={drive.inventories[inventoryId]?.sheet}
-                  />
+                  {inFile && (
+                    <SharedFile
+                      {...props}
+                      {...{token, setToken, hint, suggested}}
+                      drive={!!drive.account}
+                    />
+                  )}
+                  {fileOffered && !inFile && data.link && (
+                    <ShareFile {...props} {...{token, setToken, hint}} />
+                  )}
+                  {!inFile && (
+                    <Sheets
+                      {...props}
+                      token={token}
+                      setToken={setToken}
+                      hint={hint}
+                      drive={!!drive.account}
+                      suggested={suggested}
+                    />
+                  )}
                 </>
               )}
             </fieldset>

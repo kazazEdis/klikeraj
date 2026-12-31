@@ -2,6 +2,7 @@ import type {OwnerSession} from './useOwnerSession';
 import {ModelReview} from './ModelReview';
 import {reviewModels, modelKey, modelSummary} from './models';
 import {selectResource, pickerEnabled} from './picker';
+import {fileAt} from './access';
 import {rotation, toggleRotation} from './safety';
 import {Recovery, Merge} from './Recovery';
 import {useEffect, useMemo, useState} from 'react';
@@ -182,7 +183,7 @@ export function Sheets({
       active = false;
     };
   }, [token, status]);
-  const target = data.link?.id || suggested;
+  const target = data.link?.id || (fileAt(suggested) ? '' : suggested);
   const url = target
     ? 'https://docs.google.com/spreadsheets/d/' + target + '/edit'
     : '';
@@ -447,7 +448,7 @@ export function Sheets({
   );
 }
 
-function Backups({id, run}: {id: string; run: Actions['run']}) {
+export function Backups({id, run}: {id: string; run: Actions['run']}) {
   const {t} = useLocale();
   const [value, setValue] = useState<Awaited<ReturnType<typeof rotation>>>();
   useEffect(() => {

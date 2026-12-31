@@ -75,3 +75,5 @@ Last checked shows the latest successful version check or transfer. Refresh chec
 ## Testing the shared Drive file
 
 `/inventory-tracker/?drivetest` tests a possible replacement for the shared Google Sheet on real Google Drive. It uses made-up items in its own files and offers to delete them at the end. The first part needs one login. The second part invites another Google account, which opens the test link, logs in and selects the shared files once. That selection needs `VITE_GOOGLE_PICKER_KEY`.
+
+`/inventory-tracker/?sharedfile` offers the same file for real inventories: Share → Share through Google Drive, or Move to a shared file for a linked sheet. Remove coworkers' access before any move and invite them again afterwards. It stays hidden until the test above has passed with two real accounts.

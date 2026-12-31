@@ -59,7 +59,9 @@ export function AccessPanel({
       <p role="status">
         {t(
           failed
-            ? 'Sign in as the owner of both the sheet and the photo folder.'
+            ? link.place
+              ? 'Sign in as the owner of the shared file and the photo folder.'
+              : 'Sign in as the owner of both the sheet and the photo folder.'
             : 'Loading…',
         )}
       </p>
@@ -73,14 +75,18 @@ export function AccessPanel({
       </small>
       <p>
         {t(
-          'Only share with trusted staff. Editors can change the entire spreadsheet and folder in Drive, including names, photos and signatures.',
+          link.place
+            ? 'Only share with trusted staff. Editors can change the whole shared file and the photo folder in Drive, including names, photos and signatures.'
+            : 'Only share with trusted staff. Editors can change the entire spreadsheet and folder in Drive, including names, photos and signatures.',
         )}
       </p>
-      <small>
-        {t(
-          'Sharing includes every tab in this spreadsheet. Use a separate workbook for private data.',
-        )}
-      </small>
+      {!link.place && (
+        <small>
+          {t(
+            'Sharing includes every tab in this spreadsheet. Use a separate workbook for private data.',
+          )}
+        </small>
+      )}
       <small>
         {t(
           'Granting access turns off editor sharing for both resources. Send the link privately after granting access.',
@@ -163,7 +169,7 @@ export function AccessPanel({
             <br />
             <small>
               {[
-                member.id && t('Spreadsheet'),
+                member.id && t(link.place ? 'Shared file' : 'Spreadsheet'),
                 member.folder && t('Photo folder'),
               ]
                 .filter(Boolean)
