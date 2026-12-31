@@ -16,7 +16,9 @@ People without technical knowledge should be able to keep their counters and led
 
 Without a server, Google gives no lasting sign-in. The user signs in again when access expires, and nothing syncs while Klikeraj is closed. Live teamwork is weaker than with a hosted backend.
 
-Google Drive documents no way to save a file only if it has not changed. Copies are therefore merged, which is safe because each of the owner's devices keeps a full copy. Employee devices keep none, so shared inventories stay in Sheets.
+Google Drive documents no way to save a file only if it has not changed. Its older interface, version 2, does refuse a save based on an outdated version. Tests on a real account on 2026-12-31 confirmed this, including simultaneous saves and files up to 20 MB. Version 3 ignores the same condition and overwrites the file. Klikeraj therefore saves changed files through version 2. It also compares checksums before saving and still merges copies, so a change by Google brings back only a short risk between check and save.
+
+Merging is safe because each of the owner's devices keeps a full copy. Employee devices keep none, so shared inventories stay in Sheets until a file for them is built and tested with two accounts.
 
 ## Alternatives
 

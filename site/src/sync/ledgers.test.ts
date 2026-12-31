@@ -8,9 +8,9 @@ import {
 } from '../loans/ledger';
 import {bookKey} from '../loans/backup';
 import {preset, revise, validStages, type Book} from '../loans/workflow';
-import type {Drive, File} from './drive';
 import {forget, readState, settle, syncLedgers} from './ledgers';
 import {choose, merge, same, withdraw} from './merge';
+import {SimulatedDrive} from './simulated';
 
 const store = vi.hoisted(() => ({db: new Map<string, any>()}));
 vi.mock('idb-keyval', () => ({
@@ -22,80 +22,16 @@ vi.mock('idb-keyval', () => ({
     void store.db.set(k, structuredClone(fn(structuredClone(store.db.get(k))))),
 }));
 // One Drive and several browsers, each with its own database.
-class FakeDrive implements Drive {
-  files = new Map<string, File & {body: Blob; name: string}>();
-  count = 0;
-  uploads = 0;
-  before?: () => Promise<void> | void;
-  async list() {
-    return [...this.files.values()].map(({body: _, ...x}) => ({...x}));
-  }
-  async folder() {
-    return this.add('folder', '', 'Klikeraj', new Blob(), '');
-  }
-  async download(id: string) {
-    return this.files.get(id)!.body;
-  }
-  async sum(id: string) {
-    const hook = this.before;
-    this.before = undefined;
-    await hook?.();
-    return this.files.get(id)!.sum;
-  }
-  add(
-    kind: File['kind'],
-    ledger: string,
-    name: string,
-    body: Blob,
-    hash: string,
-  ) {
-    const id = 'file' + String(++this.count).padStart(4, '0');
-    const sum = 's' + this.count;
-    this.files.set(id, {
-      ...{id, sum, kind, ledger, name, body, hash},
-      trashed: false,
-      deleted: false,
-    });
-    return id;
-  }
-  async upload(file: Parameters<Drive['upload']>[0]) {
-    this.uploads++;
-    if (file.id) {
-      const old = this.files.get(file.id)!;
-      Object.assign(old, {body: file.body, sum: 's' + ++this.count});
-      return {id: file.id, sum: old.sum};
-    }
-    const id = this.add(
-      file.kind,
-      file.ledger,
-      file.name,
-      file.body,
-      file.hash ?? '',
-    );
-    return {id, sum: this.files.get(id)!.sum};
-  }
-  async trash(id: string, deleted: boolean) {
-    Object.assign(this.files.get(id)!, {
-      trashed: true,
-      ...(deleted && {deleted}),
-    });
-  }
-  live(kind: File['kind']) {
-    return [...this.files.values()].filter(
-      (x) => x.kind === kind && !x.trashed,
-    );
-  }
-}
-let drive: FakeDrive;
+let drive: SimulatedDrive;
 let phone: Map<string, any>;
 let laptop: Map<string, any>;
 const on = (device: Map<string, any>) => void (store.db = device);
 const sync = (device: Map<string, any>) => {
   on(device);
-  return syncLedgers(drive, 'ana@example.com');
+  return syncLedgers(drive.connect(), 'ana@example.com');
 };
 beforeEach(() => {
-  drive = new FakeDrive();
+  drive = new SimulatedDrive();
   phone = new Map();
   laptop = new Map();
   on(phone);
@@ -243,6 +179,37 @@ test('an upload by another device during a sync is merged, not replaced', async 
   on(phone);
   expect(texts(id)).toEqual(['Dinner', 'Fuel', 'Tolls']);
 });
+test('an upload in the last moment before the save is not overwritten', async () => {
+  const id = await trip();
+  put(id, 'a', 'Dinner');
+  await settled();
+  on(laptop);
+  put(id, 'c', 'Tolls');
+  on(phone);
+  put(id, 'b', 'Fuel');
+  drive.during = async () => {
+    await sync(laptop);
+    on(phone);
+  };
+  await expect(sync(phone)).rejects.toThrow('Changed');
+  expect(drive.refused).toBe(1);
+  await settled();
+  on(phone);
+  expect(texts(id)).toEqual(['Dinner', 'Fuel', 'Tolls']);
+});
+test('a save whose answer got lost counts once', async () => {
+  const id = await trip();
+  put(id, 'a', 'Dinner');
+  await settled();
+  on(phone);
+  put(id, 'b', 'Fuel');
+  drive.lost = true;
+  await expect(sync(phone)).rejects.toThrow('Failed to fetch');
+  await settled();
+  on(laptop);
+  expect(texts(id)).toEqual(['Dinner', 'Fuel']);
+  expect(laptop.get('klikeraj-drive-sync-v1').clashes).toEqual({});
+});
 test('a save during a sync is sent by the next one', async () => {
   const id = await trip();
   put(id, 'a', 'Dinner');
@@ -306,7 +273,7 @@ test('a damaged file is reported and neither used nor overwritten', async () => 
   put(id, 'a', 'Dinner');
   await settled();
   const [file] = drive.live('ledger');
-  Object.assign(file, {body: new Blob(['{']), sum: 'edited'});
+  await drive.put(file.id, file.name, new Blob(['{']));
   on(phone);
   put(id, 'b', 'Fuel');
   expect((await sync(phone)).unreadable).toEqual(['Trip']);
@@ -317,14 +284,10 @@ test('a failed photo download changes nothing and is tried again', async () => {
   const id = await trip();
   put(id, 'a', 'Dinner', jpeg);
   await sync(phone);
-  const real = drive.download.bind(drive);
-  drive.download = async (file) => {
-    if (drive.files.get(file)!.kind === 'photo') throw Error('503');
-    return real(file);
-  };
+  drive.broken = 'photo';
   await expect(sync(laptop)).rejects.toThrow('503');
   expect(bookOf(id)).toBeUndefined();
-  drive.download = real;
+  drive.broken = undefined;
   await sync(laptop);
   expect(Object.values(bookOf(id).entries[0].values)).toContain(jpeg);
 });
@@ -342,9 +305,9 @@ test('signed loans, blank ledgers and other accounts are left alone', async () =
   await addLedger('Blank', '', true);
   await sync(phone);
   expect(drive.files.size).toBe(0);
-  await expect(syncLedgers(drive, 'other@example.com')).rejects.toThrow(
-    'Account',
-  );
+  await expect(
+    syncLedgers(drive.connect(), 'other@example.com'),
+  ).rejects.toThrow('Account');
 });
 test('a newer design keeps fields and steps that entries still use', () => {
   const base: Book = {
@@ -378,7 +341,11 @@ test('a newer design keeps fields and steps that entries still use', () => {
       },
     ],
   };
-  const theirs: Book = {...base, designed: 9, fields: base.fields.slice(0, 3)};
+  const theirs: Book = {
+    ...base,
+    designed: 9,
+    fields: base.fields.slice(0, 3),
+  };
   const one = merge(mine, theirs).book;
   const two = merge(theirs, mine).book;
   expect(same(one, two)).toBe(true);

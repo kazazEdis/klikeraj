@@ -8,6 +8,7 @@ import {
   type Ledger,
 } from '../loans/ledger';
 import type {Book, Entry} from '../loans/workflow';
+import {digest} from './digest';
 import type {Drive, File} from './drive';
 import type {KnownInventory} from './inventories';
 import {arrange, merge, same, type Clash} from './merge';
@@ -31,15 +32,6 @@ export const readState = () => read<SyncState>(stateKey);
 
 const format = 'klikeraj-drive-ledger-v1';
 const placeholder = /^drive-photo:([a-f0-9]{64})$/;
-export async function digest(text: string) {
-  const bytes = await crypto.subtle.digest(
-    'SHA-256',
-    new TextEncoder().encode(text),
-  );
-  return Array.from(new Uint8Array(bytes), (x) =>
-    x.toString(16).padStart(2, '0'),
-  ).join('');
-}
 export function toBlob(url: string) {
   const [head, data] = url.split(',');
   const bytes = Uint8Array.from(atob(data), (c) => c.charCodeAt(0));
@@ -97,7 +89,7 @@ async function fetchLedger(
   photos: Map<string, File>,
   local?: Book,
 ): Promise<Remote> {
-  const raw = await (await drive.download(file.id)).text();
+  const raw = await (await drive.download(file)).text();
   const kept = new Map<string, string>();
   if (local)
     await mapPhotos(local, async (url) => {
@@ -139,7 +131,7 @@ async function fetchLedger(
     const photo = photos.get(hash);
     // Someone removed the photo in Drive. Keep the rest of the entry.
     if (!photo) return '';
-    const encoded = await toBase64(await drive.download(photo.id));
+    const encoded = await toBase64(await drive.download(photo));
     for (const type of ['jpeg', 'png', 'webp']) {
       const url = 'data:image/' + type + ';base64,' + encoded;
       if ((await digest(url)) !== hash) continue;
@@ -184,7 +176,7 @@ export async function syncLedgers(
     .filter((x) => x.kind === 'ledger')
     .map((x) => x.ledger);
 
-  async function push(ledger: Ledger, files: File[], seen: string[]) {
+  async function push(ledger: Ledger, files: File[]) {
     const book = await read<Book>(bookKey(ledger.id));
     if (!book?.fields.length) return;
     folder ??= await drive.folder();
@@ -216,10 +208,8 @@ export async function syncLedgers(
       named: ledger.named ?? 0,
     });
     const [main, ...extra] = files;
-    // Another device may have uploaded while this one was working.
-    if (main && (await drive.sum(main.id)) !== seen[0]) throw Error('Changed');
     const {sum} = await drive.upload({
-      id: main?.id,
+      old: main,
       name: fileName(ledger),
       folder: target,
       kind: 'ledger',
@@ -271,7 +261,7 @@ export async function syncLedgers(
         delete state.clashes[id];
         await remember();
         outcome.changed = true;
-      } else await push(ledger, [], []);
+      } else await push(ledger, []);
       continue;
     }
     if (!ledger && known && current) {
@@ -353,7 +343,7 @@ export async function syncLedgers(
       await remember();
     } else {
       await remember();
-      await push(latest, files, sums);
+      await push(latest, files);
     }
   }
   state.folder = folder;
